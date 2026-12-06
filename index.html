@@ -201,7 +201,7 @@
 
   <section class="card game-card" aria-labelledby="gameTitle">
     <h2 id="gameTitle">Pesciolino volante</h2>
-    <p class="game-description">Soffia nel manometro: ogni impulso di almeno 40 hPa lo fa salire!</p>
+    <p class="game-description">Soffia nel manometro: ogni impulso di almeno 30 hPa lo fa salire!</p>
     <canvas id="gameCanvas" aria-label="Gioco del pesciolino tra gli ostacoli"></canvas>
     <div id="gameStatus" aria-live="polite">Premi Gioca e usa il manometro per volare.</div>
     <div class="btn-group">
@@ -222,8 +222,8 @@
     const chart = document.getElementById('chart');
     const gameCanvas = document.getElementById('gameCanvas');
     const gameContext = gameCanvas.getContext('2d');
-    const GAME_IMPULSE_THRESHOLD = 40;
-    const GAME_GRAVITY = 900;
+    const GAME_IMPULSE_THRESHOLD = 30;
+    const GAME_GRAVITY = 650;
     const GAME_FLAP_VELOCITY = -330;
     const GAME_PIPE_SPEED = 125;
     const GAME_PIPE_WIDTH = 48;
@@ -339,7 +339,8 @@
       gameSpawnTimer = 0;
       gameLastFrame = 0;
       document.getElementById('btnGame').textContent = 'Ricomincia';
-      document.getElementById('gameStatus').textContent = 'Pronto! Un impulso da 40 hPa per ogni salita.';
+      document.getElementById('gameStatus').textContent =
+        `Pronto! Un impulso da ${GAME_IMPULSE_THRESHOLD} hPa per ogni salita.`;
       gameFrameRequest = requestAnimationFrame(updateGame);
     }
 
