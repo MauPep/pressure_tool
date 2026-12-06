@@ -540,6 +540,7 @@
       ctx.save();
       ctx.translate(fishX, gameFishY || height / 2);
       ctx.rotate(Math.max(-0.35, Math.min(0.5, gameFishVelocity / 700)));
+      ctx.scale(-1, 1);
       ctx.font = '36px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
