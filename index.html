@@ -118,9 +118,6 @@
       color: #8b949e;
       font-size: 12px;
     }
-    .game-options label:first-child {
-      grid-column: 1 / -1;
-    }
     .game-options select {
       display: block;
       width: 100%;
@@ -222,12 +219,6 @@
     <h2 id="gameTitle">Avventura subacquea</h2>
     <p class="game-description">Soffia nel manometro: ogni impulso fa salire il personaggio.</p>
     <div class="game-options">
-      <label for="gameMode">Modalità
-        <select id="gameMode">
-          <option value="obstacles" selected>Avventura subacquea</option>
-          <option value="pressure">Altezza proporzionale alla pressione</option>
-        </select>
-      </label>
       <label for="gameCharacter">Personaggio
         <select id="gameCharacter">
           <option value="🐟">Pesciolino</option>
@@ -237,11 +228,12 @@
           <option value="🧜‍♂️">Tritone</option>
         </select>
       </label>
-      <label for="gameDifficulty">Difficoltà
+      <label for="gameDifficulty">Livello
         <select id="gameDifficulty">
           <option value="easy">Facile</option>
           <option value="normal" selected>Intermedio</option>
           <option value="hard">Difficile</option>
+          <option value="mouthfill">Mouthfill</option>
         </select>
       </label>
     </div>
@@ -268,7 +260,8 @@
     const GAME_DIFFICULTIES = {
       easy: { impulseThreshold: 20, gravity: 500, flapVelocity: -230, pipeSpeed: 95, pipeGap: 132, spawnInterval: 1.9 },
       normal: { impulseThreshold: 30, gravity: 650, flapVelocity: -250, pipeSpeed: 125, pipeGap: 112, spawnInterval: 1.65 },
-      hard: { impulseThreshold: 40, gravity: 800, flapVelocity: -280, pipeSpeed: 155, pipeGap: 90, spawnInterval: 1.4 }
+      hard: { impulseThreshold: 40, gravity: 800, flapVelocity: -280, pipeSpeed: 155, pipeGap: 90, spawnInterval: 1.4 },
+      mouthfill: { impulseThreshold: 20, gravity: 500, flapVelocity: -230, pipeSpeed: 95, pipeGap: 132, spawnInterval: 1.9 }
     };
     const GAME_PIPE_WIDTH = 48;
     const GAME_INTRO_DURATION = 3;
@@ -283,7 +276,7 @@
     let gameFrameRequest = 0;
     let pressureImpulseArmed = true;
     let gameDifficulty = GAME_DIFFICULTIES.normal;
-    let gameMode = 'obstacles';
+    let gameDifficultyName = 'normal';
     let gameCharacter = '🐟';
     let currentPressure = 0;
     let gameIntroRemaining = 0;
@@ -293,8 +286,8 @@
     window.addEventListener('resize', draw);
     window.addEventListener('resize', drawGame);
     document.getElementById('btnGame').addEventListener('click', startGame);
-    document.getElementById('gameMode').addEventListener('change', updateGameModeUI);
-    updateGameModeUI();
+    document.getElementById('gameDifficulty').addEventListener('change', updateGameDifficultyUI);
+    updateGameDifficultyUI();
     drawGame();
 
     async function connectBLE() {
@@ -377,31 +370,19 @@
 
       hist.push({ value: hPa, time: Date.now() });
       if (hist.length > HISTORY_MAX) hist.shift();
-      if (gameRunning && gameMode === 'pressure') {
+      if (gameRunning && gameDifficultyName === 'mouthfill') {
         gameFishY = pressureToY(currentPressure, gameCanvas.clientHeight);
         document.getElementById('gameStatus').textContent =
-          `Pressione: ${currentPressure.toFixed(1)} hPa (scala 0–50 hPa).`;
+          `Pressione: ${currentPressure.toFixed(1)} hPa. Mantienila per controllare l’altezza.`;
         drawGame();
       }
       draw();
     }
 
     function startGame() {
-      if (gameRunning && gameMode === 'pressure') {
-        gameRunning = false;
-        if (gameFrameRequest) cancelAnimationFrame(gameFrameRequest);
-        gameFrameRequest = 0;
-        document.getElementById('gameMode').disabled = false;
-        document.getElementById('gameDifficulty').disabled =
-          document.getElementById('gameMode').value === 'pressure';
-        document.getElementById('btnGame').textContent = 'Gioca';
-        document.getElementById('gameStatus').textContent = 'Modalità pressione terminata.';
-        drawGame();
-        return;
-      }
       if (gameFrameRequest) cancelAnimationFrame(gameFrameRequest);
-      gameMode = document.getElementById('gameMode').value;
-      gameDifficulty = GAME_DIFFICULTIES[document.getElementById('gameDifficulty').value];
+      gameDifficultyName = document.getElementById('gameDifficulty').value;
+      gameDifficulty = GAME_DIFFICULTIES[gameDifficultyName];
       gameCharacter = document.getElementById('gameCharacter').value;
       const size = resizeGameCanvas();
       gameRunning = true;
@@ -412,23 +393,15 @@
       gamePipes = [];
       gameSpawnTimer = 0;
       gameLastFrame = 0;
-      gameIntroRemaining = gameMode === 'pressure' ? 0 : GAME_INTRO_DURATION;
+      gameIntroRemaining = GAME_INTRO_DURATION;
       gameIntroDisplay = null;
-      document.getElementById('gameMode').disabled = true;
-      document.getElementById('gameDifficulty').disabled = gameMode === 'pressure';
-      if (gameMode === 'pressure') {
-        gameFishY = pressureToY(currentPressure, size.height);
-        document.getElementById('gameStatus').textContent =
-          `Pressione: ${currentPressure.toFixed(1)} hPa (scala 0–50 hPa).`;
-      } else {
-        document.getElementById('gameStatus').textContent = 'Preparati: il gioco parte tra 3 secondi.';
-      }
-      document.getElementById('btnGame').textContent = gameMode === 'pressure' ? 'Termina' : 'Ricomincia';
+      document.getElementById('gameStatus').textContent = 'Preparati: il gioco parte tra 3 secondi.';
+      document.getElementById('btnGame').textContent = 'Ricomincia';
       gameFrameRequest = requestAnimationFrame(updateGame);
     }
 
     function flapFish() {
-      if (!gameRunning || gameMode !== 'obstacles' || gameOver || gameIntroRemaining > 0) return;
+      if (!gameRunning || gameDifficultyName === 'mouthfill' || gameOver || gameIntroRemaining > 0) return;
       gameFishVelocity = gameDifficulty.flapVelocity;
       document.getElementById('gameStatus').textContent = 'Impulso! Continua a volare.';
     }
@@ -440,9 +413,7 @@
       gameFrameRequest = 0;
       const { width, height } = resizeGameCanvas();
 
-      if (gameMode === 'pressure') {
-        gameFishY = pressureToY(currentPressure, height);
-      } else if (gameIntroRemaining > 0) {
+      if (gameIntroRemaining > 0) {
         gameIntroRemaining = Math.max(0, gameIntroRemaining - elapsed);
         gameFishY = height / 2;
         gameFishVelocity = 0;
@@ -451,11 +422,17 @@
           gameIntroDisplay = countdown;
           document.getElementById('gameStatus').textContent = countdown
             ? `Preparati: il gioco parte tra ${countdown} secondi.`
-            : `Via! Impulso da ${gameDifficulty.impulseThreshold} hPa per salire.`;
+            : gameDifficultyName === 'mouthfill'
+              ? 'Via! Regola l’altezza mantenendo la pressione desiderata.'
+              : `Via! Impulso da ${gameDifficulty.impulseThreshold} hPa per salire.`;
         }
       } else {
-        gameFishVelocity += gameDifficulty.gravity * elapsed;
-        gameFishY += gameFishVelocity * elapsed;
+        if (gameDifficultyName === 'mouthfill') {
+          gameFishY = pressureToY(currentPressure, height);
+        } else {
+          gameFishVelocity += gameDifficulty.gravity * elapsed;
+          gameFishY += gameFishVelocity * elapsed;
+        }
         gameSpawnTimer += elapsed;
 
         if (gameSpawnTimer >= gameDifficulty.spawnInterval) {
@@ -495,8 +472,6 @@
     function endGame() {
       gameRunning = false;
       gameOver = true;
-      document.getElementById('gameMode').disabled = false;
-      document.getElementById('gameDifficulty').disabled = false;
       document.getElementById('gameStatus').textContent = `Partita finita! Punteggio: ${gameScore}. Premi Ricomincia.`;
       drawGame();
     }
@@ -508,14 +483,11 @@
       return bottom - (boundedPressure / 50) * (bottom - top);
     }
 
-    function updateGameModeUI() {
-      const pressureMode = document.getElementById('gameMode').value === 'pressure';
-      if (!gameRunning) gameMode = document.getElementById('gameMode').value;
-      document.querySelector('.game-description').textContent = pressureMode
-        ? 'L’altezza del personaggio segue la pressione: 0 hPa in basso, 50 hPa in cima.'
+    function updateGameDifficultyUI() {
+      const selectedDifficulty = document.getElementById('gameDifficulty').value;
+      document.querySelector('.game-description').textContent = selectedDifficulty === 'mouthfill'
+        ? 'Percorri i gate ampi come in Facile, controllando l’altezza con la pressione mantenuta (0–50 hPa).'
         : 'Soffia nel manometro: ogni impulso fa salire il personaggio.';
-      document.getElementById('gameDifficulty').disabled = pressureMode;
-      drawGame();
     }
 
     function resizeGameCanvas() {
@@ -542,11 +514,6 @@
       background.addColorStop(1, '#062637');
       ctx.fillStyle = background;
       ctx.fillRect(0, 0, width, height);
-
-      if (gameMode === 'pressure') {
-        drawPressureMode(ctx, width, height);
-        return;
-      }
 
       ctx.fillStyle = 'rgba(126, 223, 239, 0.28)';
       for (let i = 0; i < 7; i++) {
@@ -598,34 +565,6 @@
         ctx.textAlign = 'center';
         ctx.fillText('Premi Gioca per iniziare', width / 2, height / 2);
       }
-    }
-
-    function drawPressureMode(ctx, width, height) {
-      const top = 20;
-      const bottom = height - 20;
-      ctx.font = '12px system-ui';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#8b949e';
-      ctx.strokeStyle = 'rgba(139, 148, 158, 0.35)';
-      ctx.lineWidth = 1;
-      for (let pressure = 0; pressure <= 50; pressure += 10) {
-        const y = bottom - (pressure / 50) * (bottom - top);
-        ctx.beginPath();
-        ctx.moveTo(40, y);
-        ctx.lineTo(width - 12, y);
-        ctx.stroke();
-        ctx.fillText(`${pressure} hPa`, 8, y);
-      }
-
-      const fishX = width * 0.55;
-      ctx.save();
-      ctx.translate(fishX, pressureToY(currentPressure, height));
-      ctx.font = '36px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(gameCharacter, 0, 0);
-      ctx.restore();
     }
 
     async function sendZero() {
