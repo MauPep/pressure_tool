@@ -107,6 +107,22 @@
       color: #8b949e;
       font-size: 13px;
     }
+    .game-options {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+      text-align: left;
+    }
+    .game-options label {
+      color: #8b949e;
+      font-size: 12px;
+    }
+    .game-options select {
+      display: block;
+      width: 100%;
+      margin-top: 4px;
+    }
     #gameStatus {
       min-height: 20px;
       margin-top: 10px;
@@ -200,9 +216,27 @@
   </div>
 
   <section class="card game-card" aria-labelledby="gameTitle">
-    <h2 id="gameTitle">Pesciolino volante</h2>
-    <p class="game-description">Soffia nel manometro: ogni impulso di almeno 30 hPa lo fa salire!</p>
-    <canvas id="gameCanvas" aria-label="Gioco del pesciolino tra gli ostacoli"></canvas>
+    <h2 id="gameTitle">Avventura subacquea</h2>
+    <p class="game-description">Soffia nel manometro: ogni impulso fa salire il personaggio.</p>
+    <div class="game-options">
+      <label for="gameCharacter">Personaggio
+        <select id="gameCharacter">
+          <option value="🐟">Pesciolino</option>
+          <option value="🦭">Foca</option>
+          <option value="🐳">Balena</option>
+          <option value="🧜‍♀️">Sirena</option>
+          <option value="🧜‍♂️">Tritone</option>
+        </select>
+      </label>
+      <label for="gameDifficulty">Difficoltà
+        <select id="gameDifficulty">
+          <option value="easy">Facile</option>
+          <option value="normal" selected>Intermedio</option>
+          <option value="hard">Difficile</option>
+        </select>
+      </label>
+    </div>
+    <canvas id="gameCanvas" aria-label="Gioco subacqueo tra gli ostacoli"></canvas>
     <div id="gameStatus" aria-live="polite">Premi Gioca e usa il manometro per volare.</div>
     <div class="btn-group">
       <button id="btnGame" type="button">Gioca</button>
@@ -222,12 +256,13 @@
     const chart = document.getElementById('chart');
     const gameCanvas = document.getElementById('gameCanvas');
     const gameContext = gameCanvas.getContext('2d');
-    const GAME_IMPULSE_THRESHOLD = 30;
-    const GAME_GRAVITY = 650;
-    const GAME_FLAP_VELOCITY = -250;
-    const GAME_PIPE_SPEED = 125;
+    const GAME_DIFFICULTIES = {
+      easy: { impulseThreshold: 20, gravity: 500, flapVelocity: -230, pipeSpeed: 95, pipeGap: 132, spawnInterval: 1.9 },
+      normal: { impulseThreshold: 30, gravity: 650, flapVelocity: -250, pipeSpeed: 125, pipeGap: 112, spawnInterval: 1.65 },
+      hard: { impulseThreshold: 40, gravity: 800, flapVelocity: -280, pipeSpeed: 155, pipeGap: 90, spawnInterval: 1.4 }
+    };
     const GAME_PIPE_WIDTH = 48;
-    const GAME_PIPE_GAP = 112;
+    const GAME_INTRO_DURATION = 3;
     let gameRunning = false;
     let gameOver = false;
     let gameScore = 0;
@@ -238,6 +273,10 @@
     let gameSpawnTimer = 0;
     let gameFrameRequest = 0;
     let pressureImpulseArmed = true;
+    let gameDifficulty = GAME_DIFFICULTIES.normal;
+    let gameCharacter = '🐟';
+    let gameIntroRemaining = 0;
+    let gameIntroDisplay = null;
 
     document.getElementById('timeframe').addEventListener('change', draw);
     window.addEventListener('resize', draw);
@@ -311,7 +350,7 @@
       if (isPaused) return;
 
       const hPa = event.target.value.getFloat32(0, true);
-      if (hPa < GAME_IMPULSE_THRESHOLD) pressureImpulseArmed = true;
+      if (hPa < gameDifficulty.impulseThreshold) pressureImpulseArmed = true;
       else if (pressureImpulseArmed) {
         pressureImpulseArmed = false;
         flapFish();
@@ -329,6 +368,8 @@
 
     function startGame() {
       if (gameFrameRequest) cancelAnimationFrame(gameFrameRequest);
+      gameDifficulty = GAME_DIFFICULTIES[document.getElementById('gameDifficulty').value];
+      gameCharacter = document.getElementById('gameCharacter').value;
       const size = resizeGameCanvas();
       gameRunning = true;
       gameOver = false;
@@ -338,15 +379,16 @@
       gamePipes = [];
       gameSpawnTimer = 0;
       gameLastFrame = 0;
+      gameIntroRemaining = GAME_INTRO_DURATION;
+      gameIntroDisplay = null;
       document.getElementById('btnGame').textContent = 'Ricomincia';
-      document.getElementById('gameStatus').textContent =
-        `Pronto! Un impulso da ${GAME_IMPULSE_THRESHOLD} hPa per ogni salita.`;
+      document.getElementById('gameStatus').textContent = 'Preparati: il gioco parte tra 3 secondi.';
       gameFrameRequest = requestAnimationFrame(updateGame);
     }
 
     function flapFish() {
-      if (!gameRunning || gameOver) return;
-      gameFishVelocity = GAME_FLAP_VELOCITY;
+      if (!gameRunning || gameOver || gameIntroRemaining > 0) return;
+      gameFishVelocity = gameDifficulty.flapVelocity;
       document.getElementById('gameStatus').textContent = 'Impulso! Continua a volare.';
     }
 
@@ -357,38 +399,51 @@
       gameFrameRequest = 0;
       const { width, height } = resizeGameCanvas();
 
-      gameFishVelocity += GAME_GRAVITY * elapsed;
-      gameFishY += gameFishVelocity * elapsed;
-      gameSpawnTimer += elapsed;
-
-      if (gameSpawnTimer >= 1.65) {
-        gameSpawnTimer = 0;
-        const margin = 30;
-        const gapCenter = margin + GAME_PIPE_GAP / 2 +
-          Math.random() * (height - 2 * margin - GAME_PIPE_GAP);
-        gamePipes.push({ x: width, gapCenter, scored: false });
-      }
-
-      gamePipes.forEach(pipe => { pipe.x -= GAME_PIPE_SPEED * elapsed; });
-      gamePipes = gamePipes.filter(pipe => pipe.x + GAME_PIPE_WIDTH > 0);
-
-      const fishX = width * 0.22;
-      const fishRadius = 13;
-      for (const pipe of gamePipes) {
-        const overlapsFish = fishX + fishRadius > pipe.x &&
-          fishX - fishRadius < pipe.x + GAME_PIPE_WIDTH;
-        if (overlapsFish &&
-          (gameFishY - fishRadius < pipe.gapCenter - GAME_PIPE_GAP / 2 ||
-            gameFishY + fishRadius > pipe.gapCenter + GAME_PIPE_GAP / 2)) {
-          endGame();
-          break;
+      if (gameIntroRemaining > 0) {
+        gameIntroRemaining = Math.max(0, gameIntroRemaining - elapsed);
+        gameFishY = height / 2;
+        gameFishVelocity = 0;
+        const countdown = Math.ceil(gameIntroRemaining);
+        if (countdown !== gameIntroDisplay) {
+          gameIntroDisplay = countdown;
+          document.getElementById('gameStatus').textContent = countdown
+            ? `Preparati: il gioco parte tra ${countdown} secondi.`
+            : `Via! Impulso da ${gameDifficulty.impulseThreshold} hPa per salire.`;
         }
-        if (!pipe.scored && pipe.x + GAME_PIPE_WIDTH < fishX - fishRadius) {
-          pipe.scored = true;
-          gameScore += 1;
+      } else {
+        gameFishVelocity += gameDifficulty.gravity * elapsed;
+        gameFishY += gameFishVelocity * elapsed;
+        gameSpawnTimer += elapsed;
+
+        if (gameSpawnTimer >= gameDifficulty.spawnInterval) {
+          gameSpawnTimer = 0;
+          const margin = 30;
+          const gapCenter = margin + gameDifficulty.pipeGap / 2 +
+            Math.random() * (height - 2 * margin - gameDifficulty.pipeGap);
+          gamePipes.push({ x: width, gapCenter, scored: false });
         }
+
+        gamePipes.forEach(pipe => { pipe.x -= gameDifficulty.pipeSpeed * elapsed; });
+        gamePipes = gamePipes.filter(pipe => pipe.x + GAME_PIPE_WIDTH > 0);
+
+        const fishX = width * 0.22;
+        const fishRadius = 18;
+        for (const pipe of gamePipes) {
+          const overlapsFish = fishX + fishRadius > pipe.x &&
+            fishX - fishRadius < pipe.x + GAME_PIPE_WIDTH;
+          if (overlapsFish &&
+            (gameFishY - fishRadius < pipe.gapCenter - gameDifficulty.pipeGap / 2 ||
+              gameFishY + fishRadius > pipe.gapCenter + gameDifficulty.pipeGap / 2)) {
+            endGame();
+            break;
+          }
+          if (!pipe.scored && pipe.x + GAME_PIPE_WIDTH < fishX - fishRadius) {
+            pipe.scored = true;
+            gameScore += 1;
+          }
+        }
+        if (gameFishY - fishRadius < 0 || gameFishY + fishRadius > height) endGame();
       }
-      if (gameFishY - fishRadius < 0 || gameFishY + fishRadius > height) endGame();
 
       drawGame();
       if (gameRunning) gameFrameRequest = requestAnimationFrame(updateGame);
@@ -436,8 +491,8 @@
       }
 
       gamePipes.forEach(pipe => {
-        const gapTop = pipe.gapCenter - GAME_PIPE_GAP / 2;
-        const gapBottom = pipe.gapCenter + GAME_PIPE_GAP / 2;
+        const gapTop = pipe.gapCenter - gameDifficulty.pipeGap / 2;
+        const gapBottom = pipe.gapCenter + gameDifficulty.pipeGap / 2;
         ctx.fillStyle = '#2c974b';
         ctx.fillRect(pipe.x, 0, GAME_PIPE_WIDTH, gapTop);
         ctx.fillRect(pipe.x, gapBottom, GAME_PIPE_WIDTH, height - gapBottom);
@@ -446,34 +501,28 @@
         ctx.fillRect(pipe.x - 4, gapBottom, GAME_PIPE_WIDTH + 8, 8);
       });
 
-      const fishX = width * 0.22;
+      const introProgress = 1 - gameIntroRemaining / GAME_INTRO_DURATION;
+      const fishX = width * (gameIntroRemaining > 0 ? 0.08 + 0.14 * introProgress : 0.22);
       ctx.save();
       ctx.translate(fishX, gameFishY || height / 2);
-      ctx.rotate(Math.max(-0.45, Math.min(0.65, gameFishVelocity / 600)));
-      ctx.fillStyle = '#f2cc60';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 15, 11, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-12, 0);
-      ctx.lineTo(-22, -8);
-      ctx.lineTo(-22, 8);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#e3b341';
-      ctx.beginPath();
-      ctx.ellipse(1, -8, 6, 4, -0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#0d1117';
-      ctx.beginPath();
-      ctx.arc(8, -3, 1.8, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.rotate(Math.max(-0.35, Math.min(0.5, gameFishVelocity / 700)));
+      ctx.font = '36px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(gameCharacter, 0, 0);
       ctx.restore();
 
       ctx.fillStyle = '#e6edf3';
       ctx.font = 'bold 18px system-ui';
       ctx.textAlign = 'right';
       ctx.fillText(String(gameScore), width - 12, 26);
+      if (gameRunning && gameIntroRemaining > 0) {
+        ctx.fillStyle = '#e6edf3';
+        ctx.font = 'bold 28px system-ui';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(Math.ceil(gameIntroRemaining)), width * 0.68, height / 2);
+      }
       if (!gameRunning && !gameOver) {
         ctx.fillStyle = 'rgba(13, 17, 23, 0.6)';
         ctx.fillRect(0, 0, width, height);
