@@ -95,6 +95,29 @@
     button.paused {
       background: #238636;
     }
+    .game-card {
+      max-width: 440px;
+    }
+    .game-card h2 {
+      margin: 0;
+      color: #e6edf3;
+      font-size: 20px;
+    }
+    .game-description, #gameStatus {
+      color: #8b949e;
+      font-size: 13px;
+    }
+    #gameStatus {
+      min-height: 20px;
+      margin-top: 10px;
+    }
+    #gameCanvas {
+      height: 240px;
+      margin-top: 12px;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      background: #071d2b;
+    }
     #status {
       color: #8b949e;
       font-size: 13px;
@@ -117,6 +140,14 @@
         margin: 0;
         padding: 10px 14px;
       }
+      .game-card {
+        display: block;
+        max-width: 440px;
+        min-height: 0;
+        margin: 12px auto;
+        padding: 16px;
+      }
+      #gameCanvas { height: 200px; }
       .reading { grid-area: reading; align-self: center; }
       .chart-options { grid-area: options; margin-top: 4px; }
       #chart { grid-area: chart; height: calc(100dvh - 62px); min-height: 160px; margin: 0; align-self: center; }
@@ -168,6 +199,16 @@
     <div id="status">Pronto per la connessione</div>
   </div>
 
+  <section class="card game-card" aria-labelledby="gameTitle">
+    <h2 id="gameTitle">Pesciolino volante</h2>
+    <p class="game-description">Soffia nel manometro: ogni impulso di almeno 40 hPa lo fa salire!</p>
+    <canvas id="gameCanvas" aria-label="Gioco del pesciolino tra gli ostacoli"></canvas>
+    <div id="gameStatus" aria-live="polite">Premi Gioca e usa il manometro per volare.</div>
+    <div class="btn-group">
+      <button id="btnGame" type="button">Gioca</button>
+    </div>
+  </section>
+
   <script>
     const SERVICE_UUID       = '19b10000-e8f2-537e-4f6c-d104768a1214';
     const CHAR_PRESSURE_UUID = '19b10001-e8f2-537e-4f6c-d104768a1214';
@@ -179,9 +220,30 @@
     let hist = [];
     const HISTORY_MAX = 10000;
     const chart = document.getElementById('chart');
+    const gameCanvas = document.getElementById('gameCanvas');
+    const gameContext = gameCanvas.getContext('2d');
+    const GAME_IMPULSE_THRESHOLD = 40;
+    const GAME_GRAVITY = 900;
+    const GAME_FLAP_VELOCITY = -330;
+    const GAME_PIPE_SPEED = 125;
+    const GAME_PIPE_WIDTH = 48;
+    const GAME_PIPE_GAP = 112;
+    let gameRunning = false;
+    let gameOver = false;
+    let gameScore = 0;
+    let gameFishY = 0;
+    let gameFishVelocity = 0;
+    let gamePipes = [];
+    let gameLastFrame = 0;
+    let gameSpawnTimer = 0;
+    let gameFrameRequest = 0;
+    let pressureImpulseArmed = true;
 
     document.getElementById('timeframe').addEventListener('change', draw);
     window.addEventListener('resize', draw);
+    window.addEventListener('resize', drawGame);
+    document.getElementById('btnGame').addEventListener('click', startGame);
+    drawGame();
 
     async function connectBLE() {
       if (!navigator.bluetooth) {
@@ -249,6 +311,11 @@
       if (isPaused) return;
 
       const hPa = event.target.value.getFloat32(0, true);
+      if (hPa < GAME_IMPULSE_THRESHOLD) pressureImpulseArmed = true;
+      else if (pressureImpulseArmed) {
+        pressureImpulseArmed = false;
+        flapFish();
+      }
 
       document.getElementById('hPa').textContent = hPa.toFixed(1);
       document.getElementById('atm').textContent = (hPa / 1013.25).toFixed(4) + ' atm';
@@ -258,6 +325,162 @@
       hist.push({ value: hPa, time: Date.now() });
       if (hist.length > HISTORY_MAX) hist.shift();
       draw();
+    }
+
+    function startGame() {
+      if (gameFrameRequest) cancelAnimationFrame(gameFrameRequest);
+      const size = resizeGameCanvas();
+      gameRunning = true;
+      gameOver = false;
+      gameScore = 0;
+      gameFishY = size.height / 2;
+      gameFishVelocity = 0;
+      gamePipes = [];
+      gameSpawnTimer = 0;
+      gameLastFrame = 0;
+      document.getElementById('btnGame').textContent = 'Ricomincia';
+      document.getElementById('gameStatus').textContent = 'Pronto! Un impulso da 40 hPa per ogni salita.';
+      gameFrameRequest = requestAnimationFrame(updateGame);
+    }
+
+    function flapFish() {
+      if (!gameRunning || gameOver) return;
+      gameFishVelocity = GAME_FLAP_VELOCITY;
+      document.getElementById('gameStatus').textContent = 'Impulso! Continua a volare.';
+    }
+
+    function updateGame(timestamp) {
+      if (!gameRunning) return;
+      const elapsed = gameLastFrame ? Math.min((timestamp - gameLastFrame) / 1000, 0.05) : 0;
+      gameLastFrame = timestamp;
+      gameFrameRequest = 0;
+      const { width, height } = resizeGameCanvas();
+
+      gameFishVelocity += GAME_GRAVITY * elapsed;
+      gameFishY += gameFishVelocity * elapsed;
+      gameSpawnTimer += elapsed;
+
+      if (gameSpawnTimer >= 1.65) {
+        gameSpawnTimer = 0;
+        const margin = 30;
+        const gapCenter = margin + GAME_PIPE_GAP / 2 +
+          Math.random() * (height - 2 * margin - GAME_PIPE_GAP);
+        gamePipes.push({ x: width, gapCenter, scored: false });
+      }
+
+      gamePipes.forEach(pipe => { pipe.x -= GAME_PIPE_SPEED * elapsed; });
+      gamePipes = gamePipes.filter(pipe => pipe.x + GAME_PIPE_WIDTH > 0);
+
+      const fishX = width * 0.22;
+      const fishRadius = 13;
+      for (const pipe of gamePipes) {
+        const overlapsFish = fishX + fishRadius > pipe.x &&
+          fishX - fishRadius < pipe.x + GAME_PIPE_WIDTH;
+        if (overlapsFish &&
+          (gameFishY - fishRadius < pipe.gapCenter - GAME_PIPE_GAP / 2 ||
+            gameFishY + fishRadius > pipe.gapCenter + GAME_PIPE_GAP / 2)) {
+          endGame();
+          break;
+        }
+        if (!pipe.scored && pipe.x + GAME_PIPE_WIDTH < fishX - fishRadius) {
+          pipe.scored = true;
+          gameScore += 1;
+        }
+      }
+      if (gameFishY - fishRadius < 0 || gameFishY + fishRadius > height) endGame();
+
+      drawGame();
+      if (gameRunning) gameFrameRequest = requestAnimationFrame(updateGame);
+    }
+
+    function endGame() {
+      gameRunning = false;
+      gameOver = true;
+      document.getElementById('gameStatus').textContent = `Partita finita! Punteggio: ${gameScore}. Premi Ricomincia.`;
+      drawGame();
+    }
+
+    function resizeGameCanvas() {
+      const width = gameCanvas.clientWidth;
+      const height = gameCanvas.clientHeight;
+      const pixelRatio = window.devicePixelRatio || 1;
+      const pixelWidth = Math.round(width * pixelRatio);
+      const pixelHeight = Math.round(height * pixelRatio);
+      if (gameCanvas.width !== pixelWidth || gameCanvas.height !== pixelHeight) {
+        gameCanvas.width = pixelWidth;
+        gameCanvas.height = pixelHeight;
+      }
+      gameContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      return { width, height };
+    }
+
+    function drawGame() {
+      const { width, height } = resizeGameCanvas();
+      if (!width || !height) return;
+
+      const ctx = gameContext;
+      const background = ctx.createLinearGradient(0, 0, 0, height);
+      background.addColorStop(0, '#0b4961');
+      background.addColorStop(1, '#062637');
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = 'rgba(126, 223, 239, 0.28)';
+      for (let i = 0; i < 7; i++) {
+        const x = (i * 73 + 24) % width;
+        const y = (i * 47 + 28) % height;
+        ctx.beginPath();
+        ctx.arc(x, y, 2 + i % 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      gamePipes.forEach(pipe => {
+        const gapTop = pipe.gapCenter - GAME_PIPE_GAP / 2;
+        const gapBottom = pipe.gapCenter + GAME_PIPE_GAP / 2;
+        ctx.fillStyle = '#2c974b';
+        ctx.fillRect(pipe.x, 0, GAME_PIPE_WIDTH, gapTop);
+        ctx.fillRect(pipe.x, gapBottom, GAME_PIPE_WIDTH, height - gapBottom);
+        ctx.fillStyle = '#3fb950';
+        ctx.fillRect(pipe.x - 4, gapTop - 8, GAME_PIPE_WIDTH + 8, 8);
+        ctx.fillRect(pipe.x - 4, gapBottom, GAME_PIPE_WIDTH + 8, 8);
+      });
+
+      const fishX = width * 0.22;
+      ctx.save();
+      ctx.translate(fishX, gameFishY || height / 2);
+      ctx.rotate(Math.max(-0.45, Math.min(0.65, gameFishVelocity / 600)));
+      ctx.fillStyle = '#f2cc60';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 15, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(-22, -8);
+      ctx.lineTo(-22, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#e3b341';
+      ctx.beginPath();
+      ctx.ellipse(1, -8, 6, 4, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0d1117';
+      ctx.beginPath();
+      ctx.arc(8, -3, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = '#e6edf3';
+      ctx.font = 'bold 18px system-ui';
+      ctx.textAlign = 'right';
+      ctx.fillText(String(gameScore), width - 12, 26);
+      if (!gameRunning && !gameOver) {
+        ctx.fillStyle = 'rgba(13, 17, 23, 0.6)';
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = '#e6edf3';
+        ctx.font = 'bold 16px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText('Premi Gioca per iniziare', width / 2, height / 2);
+      }
     }
 
     async function sendZero() {
