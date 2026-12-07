@@ -6,6 +6,7 @@
   <title>Manometro BLE</title>
   <style>
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body {
       background: #0d1117;
       color: #e6edf3;
@@ -98,6 +99,14 @@
     .game-card {
       max-width: 440px;
     }
+    .mode-switch {
+      display: flex;
+      gap: 8px;
+      max-width: 440px;
+      margin: 12px auto;
+    }
+    .mode-switch button { background: #30363d; }
+    .mode-switch button[aria-pressed="true"] { background: #1f6feb; }
     .game-card h2 {
       margin: 0;
       color: #e6edf3;
@@ -122,6 +131,41 @@
       display: block;
       width: 100%;
       margin-top: 4px;
+    }
+    .learning-options {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+      text-align: left;
+    }
+    .learning-options label {
+      color: #8b949e;
+      font-size: 12px;
+    }
+    .learning-options input {
+      display: block;
+      width: 100%;
+      margin-top: 4px;
+      padding: 7px 10px;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      background: #0d1117;
+      color: #e6edf3;
+      font: inherit;
+    }
+    #learningCanvas {
+      height: 260px;
+      margin-top: 12px;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      background: #071d2b;
+    }
+    #learningStatus {
+      min-height: 20px;
+      margin-top: 10px;
+      color: #8b949e;
+      font-size: 13px;
     }
     #gameStatus {
       min-height: 20px;
@@ -163,7 +207,16 @@
         margin: 12px auto;
         padding: 16px;
       }
+      .mode-switch { margin: 6px auto; }
+      .learning-card {
+        display: block;
+        max-width: 440px;
+        min-height: 0;
+        margin: 12px auto;
+        padding: 16px;
+      }
       #gameCanvas { height: 200px; }
+      #learningCanvas { height: 220px; }
       .reading { grid-area: reading; align-self: center; }
       .chart-options { grid-area: options; margin-top: 4px; }
       #chart { grid-area: chart; height: calc(100dvh - 62px); min-height: 160px; margin: 0; align-self: center; }
@@ -215,6 +268,11 @@
     <div id="status">Pronto per la connessione</div>
   </div>
 
+  <nav class="mode-switch" aria-label="Modalità">
+    <button id="btnAdventureMode" type="button" aria-pressed="true">Avventura</button>
+    <button id="btnLearningMode" type="button" aria-pressed="false">Learning</button>
+  </nav>
+
   <section class="card game-card" aria-labelledby="gameTitle">
     <h2 id="gameTitle">Avventura subacquea</h2>
     <p class="game-description">Soffia nel manometro: ogni impulso fa salire il personaggio.</p>
@@ -244,6 +302,40 @@
     </div>
   </section>
 
+  <section class="card game-card learning-card" id="learningMode" aria-labelledby="learningTitle" hidden>
+    <h2 id="learningTitle">Learning: segui la curva</h2>
+    <p class="game-description">Segui in tempo reale la curva obiettivo con la pressione del manometro.</p>
+    <div class="learning-options">
+      <label for="learningStart">Primo picco (hPa)
+        <input id="learningStart" type="number" min="0" step="1" value="20">
+      </label>
+      <label for="learningIncrement">Incremento (hPa)
+        <input id="learningIncrement" type="number" min="0.1" step="1" value="10">
+      </label>
+      <label for="learningMaximum">Picco massimo (hPa)
+        <input id="learningMaximum" type="number" min="0" step="1" value="80">
+      </label>
+      <label for="learningInterval">Intervallo picchi (s)
+        <input id="learningInterval" type="number" min="0.1" step="0.1" value="3">
+      </label>
+      <label for="learningRise">Salita (s)
+        <input id="learningRise" type="number" min="0.1" step="0.1" value="1">
+      </label>
+      <label for="learningHold">Mantenimento (s)
+        <input id="learningHold" type="number" min="0" step="0.1" value="1">
+      </label>
+      <label for="learningFall">Discesa (s)
+        <input id="learningFall" type="number" min="0.1" step="0.1" value="1">
+      </label>
+    </div>
+    <div id="learningStatus" aria-live="polite">Configura la curva e premi Inizia.</div>
+    <canvas id="learningCanvas" aria-label="Confronto in tempo reale tra pressione misurata e curva obiettivo"></canvas>
+    <div class="btn-group">
+      <button id="btnLearningStart" type="button">Inizia</button>
+      <button id="btnLearningStop" type="button" class="warning" disabled>Interrompi</button>
+    </div>
+  </section>
+
   <script>
     const SERVICE_UUID       = '19b10000-e8f2-537e-4f6c-d104768a1214';
     const CHAR_PRESSURE_UUID = '19b10001-e8f2-537e-4f6c-d104768a1214';
@@ -257,6 +349,8 @@
     const chart = document.getElementById('chart');
     const gameCanvas = document.getElementById('gameCanvas');
     const gameContext = gameCanvas.getContext('2d');
+    const learningCanvas = document.getElementById('learningCanvas');
+    const learningContext = learningCanvas.getContext('2d');
     const GAME_DIFFICULTIES = {
       easy: { impulseThreshold: 20, gravity: 500, flapVelocity: -230, pipeSpeed: 95, pipeGap: 132, spawnInterval: 1.9 },
       normal: { impulseThreshold: 30, gravity: 650, flapVelocity: -250, pipeSpeed: 125, pipeGap: 112, spawnInterval: 1.65 },
@@ -281,14 +375,30 @@
     let currentPressure = 0;
     let gameIntroRemaining = 0;
     let gameIntroDisplay = null;
+    let learningRunning = false;
+    let learningStartedAt = 0;
+    let learningSamples = [];
+    let learningFrameRequest = 0;
 
     document.getElementById('timeframe').addEventListener('change', draw);
     window.addEventListener('resize', draw);
     window.addEventListener('resize', drawGame);
+    window.addEventListener('resize', drawLearning);
     document.getElementById('btnGame').addEventListener('click', startGame);
     document.getElementById('gameDifficulty').addEventListener('change', updateGameDifficultyUI);
+    document.getElementById('btnAdventureMode').addEventListener('click', () => setMode('adventure'));
+    document.getElementById('btnLearningMode').addEventListener('click', () => setMode('learning'));
+    document.getElementById('btnLearningStart').addEventListener('click', startLearning);
+    document.getElementById('btnLearningStop').addEventListener('click', stopLearning);
+    document.querySelectorAll('.learning-options input').forEach(input => {
+      input.addEventListener('input', () => {
+        drawLearning();
+        if (learningRunning) updateLearningStatus();
+      });
+    });
     updateGameDifficultyUI();
     drawGame();
+    drawLearning();
 
     async function connectBLE() {
       if (!navigator.bluetooth) {
@@ -370,6 +480,9 @@
 
       hist.push({ value: hPa, time: Date.now() });
       if (hist.length > HISTORY_MAX) hist.shift();
+      if (learningRunning) {
+        learningSamples.push({ time: (performance.now() - learningStartedAt) / 1000, value: hPa });
+      }
       if (gameRunning && gameDifficultyName === 'mouthfill') {
         gameFishY = pressureToY(currentPressure, gameCanvas.clientHeight);
         document.getElementById('gameStatus').textContent =
@@ -377,6 +490,246 @@
         drawGame();
       }
       draw();
+    }
+
+    function setMode(mode) {
+      const learning = mode === 'learning';
+      document.getElementById('learningMode').hidden = !learning;
+      document.querySelector('.game-card:not(.learning-card)').hidden = learning;
+      document.getElementById('btnAdventureMode').setAttribute('aria-pressed', String(!learning));
+      document.getElementById('btnLearningMode').setAttribute('aria-pressed', String(learning));
+      if (learning) drawLearning();
+      else drawGame();
+    }
+
+    function getLearningConfig() {
+      const value = id => Number(document.getElementById(id).value);
+      const config = {
+        start: value('learningStart'),
+        increment: value('learningIncrement'),
+        maximum: value('learningMaximum'),
+        interval: value('learningInterval'),
+        rise: value('learningRise'),
+        hold: value('learningHold'),
+        fall: value('learningFall')
+      };
+      if (Object.values(config).some(number => !Number.isFinite(number))) {
+        return { error: 'Inserisci valori numerici validi per la curva.' };
+      }
+      if (config.start < 0 || config.increment <= 0 || config.maximum < config.start ||
+          config.interval <= 0 || config.rise <= 0 || config.hold < 0 || config.fall <= 0) {
+        return { error: 'I picchi devono essere positivi e il massimo non può essere inferiore al primo picco.' };
+      }
+      if (config.rise + config.hold + config.fall > config.interval + 1e-9) {
+        return { error: 'Salita, mantenimento e discesa devono rientrare nell’intervallo tra i picchi.' };
+      }
+      const peakCount = Math.ceil((config.maximum - config.start) / config.increment) + 1;
+      if (peakCount > 100) return { error: 'La curva può contenere al massimo 100 picchi.' };
+      const duration = (peakCount - 1) * config.interval + config.rise + config.hold + config.fall;
+      if (!Number.isFinite(duration) || duration > 600) {
+        return { error: 'La durata totale della curva non può superare 600 secondi.' };
+      }
+      return { config, peakCount };
+    }
+
+    function getLearningPeaks(config) {
+      const peaks = [];
+      for (let peak = config.start; peak < config.maximum; peak += config.increment) {
+        peaks.push(peak);
+      }
+      if (!peaks.length || peaks[peaks.length - 1] < config.maximum) peaks.push(config.maximum);
+      return peaks;
+    }
+
+    function learningDuration(config, peaks) {
+      return (peaks.length - 1) * config.interval + config.rise + config.hold + config.fall;
+    }
+
+    function learningTargetAt(time, config, peaks) {
+      const index = Math.min(peaks.length - 1, Math.floor(Math.max(0, time) / config.interval));
+      const localTime = Math.max(0, time - index * config.interval);
+      const peak = peaks[index];
+      if (localTime < config.rise) return peak * localTime / config.rise;
+      if (localTime < config.rise + config.hold) return peak;
+      if (localTime < config.rise + config.hold + config.fall) {
+        return peak * (1 - (localTime - config.rise - config.hold) / config.fall);
+      }
+      return 0;
+    }
+
+    function learningPhaseAt(time, config, peaks) {
+      const index = Math.min(peaks.length - 1, Math.floor(Math.max(0, time) / config.interval));
+      const localTime = Math.max(0, time - index * config.interval);
+      const peak = peaks[index];
+      if (localTime < config.rise) return `Salita verso ${peak} hPa`;
+      if (localTime < config.rise + config.hold) return `Mantieni ${peak} hPa`;
+      if (localTime < config.rise + config.hold + config.fall) return `Discesa da ${peak} hPa`;
+      return 'Recupero';
+    }
+
+    function startLearning() {
+      const result = getLearningConfig();
+      if (result.error) {
+        document.getElementById('learningStatus').textContent = result.error;
+        return;
+      }
+      if (learningFrameRequest) cancelAnimationFrame(learningFrameRequest);
+      learningRunning = true;
+      learningStartedAt = performance.now();
+      learningSamples = [];
+      document.getElementById('btnLearningStart').disabled = true;
+      document.getElementById('btnLearningStop').disabled = false;
+      updateLearningStatus();
+      drawLearning();
+      learningFrameRequest = requestAnimationFrame(updateLearning);
+    }
+
+    function stopLearning() {
+      learningRunning = false;
+      if (learningFrameRequest) cancelAnimationFrame(learningFrameRequest);
+      learningFrameRequest = 0;
+      document.getElementById('btnLearningStart').disabled = false;
+      document.getElementById('btnLearningStop').disabled = true;
+      document.getElementById('learningStatus').textContent = 'Esercizio interrotto. Premi Inizia per ripartire.';
+      drawLearning();
+    }
+
+    function updateLearning() {
+      learningFrameRequest = 0;
+      if (!learningRunning) return;
+      const result = getLearningConfig();
+      if (result.error) {
+        learningRunning = false;
+        document.getElementById('btnLearningStart').disabled = false;
+        document.getElementById('btnLearningStop').disabled = true;
+        document.getElementById('learningStatus').textContent = result.error;
+      } else {
+        const elapsed = (performance.now() - learningStartedAt) / 1000;
+        const peaks = getLearningPeaks(result.config);
+        if (elapsed >= learningDuration(result.config, peaks)) {
+          learningRunning = false;
+          document.getElementById('btnLearningStart').disabled = false;
+          document.getElementById('btnLearningStop').disabled = true;
+          document.getElementById('learningStatus').textContent = 'Esercizio completato! Premi Inizia per ripeterlo.';
+        } else {
+          updateLearningStatus(elapsed, result.config, peaks);
+          learningFrameRequest = requestAnimationFrame(updateLearning);
+        }
+      }
+      drawLearning();
+    }
+
+    function updateLearningStatus(elapsed, config, peaks) {
+      const validConfig = config || getLearningConfig();
+      if (validConfig.error) {
+        document.getElementById('learningStatus').textContent = validConfig.error;
+        return;
+      }
+      const currentTime = elapsed ?? (performance.now() - learningStartedAt) / 1000;
+      const activePeaks = peaks || getLearningPeaks(validConfig.config);
+      const target = learningTargetAt(currentTime, validConfig.config, activePeaks);
+      document.getElementById('learningStatus').textContent =
+        `${learningPhaseAt(currentTime, validConfig.config, activePeaks)} · ` +
+        `Obiettivo ${target.toFixed(1)} hPa · Pressione ${currentPressure.toFixed(1)} hPa`;
+    }
+
+    function drawLearning() {
+      const width = learningCanvas.clientWidth;
+      const height = learningCanvas.clientHeight;
+      if (!width || !height) return;
+      const pixelRatio = window.devicePixelRatio || 1;
+      learningCanvas.width = Math.round(width * pixelRatio);
+      learningCanvas.height = Math.round(height * pixelRatio);
+      const ctx = learningContext;
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      const result = getLearningConfig();
+      if (result.error) {
+        ctx.fillStyle = '#ff7b72';
+        ctx.font = '13px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText('Correggi i parametri per visualizzare la curva', width / 2, height / 2);
+        return;
+      }
+      const { config } = result;
+      const peaks = getLearningPeaks(config);
+      const duration = learningDuration(config, peaks);
+      const elapsed = learningRunning ? (performance.now() - learningStartedAt) / 1000 : 0;
+      const left = 42, right = 10, top = 14, bottom = 25;
+      const plotWidth = width - left - right;
+      const plotHeight = height - top - bottom;
+      if (plotWidth <= 0 || plotHeight <= 0) return;
+      let maxPressure = Math.max(config.maximum, currentPressure, 1);
+      learningSamples.forEach(point => { maxPressure = Math.max(maxPressure, point.value); });
+      const max = maxPressure * 1.1;
+      const x = time => left + time / duration * plotWidth;
+      const y = pressure => top + (max - pressure) / max * plotHeight;
+
+      ctx.font = '11px system-ui';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#8b949e';
+      ctx.strokeStyle = '#30363d';
+      ctx.lineWidth = 1;
+      const tickCount = 4;
+      for (let i = 0; i <= tickCount; i++) {
+        const value = max * i / tickCount;
+        const tickY = y(value);
+        ctx.beginPath();
+        ctx.moveTo(left, tickY);
+        ctx.lineTo(width - right, tickY);
+        ctx.stroke();
+        ctx.fillText(value.toFixed(0), left - 6, tickY);
+      }
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#5c7085';
+      ctx.fillText('hPa', 4, 2);
+      ctx.textAlign = 'center';
+      ctx.fillText('0 s', left, height - 18);
+      ctx.fillText(`${duration.toFixed(1)} s`, width - right, height - 18);
+
+      ctx.beginPath();
+      const steps = Math.max(100, Math.ceil(plotWidth * 2));
+      for (let i = 0; i <= steps; i++) {
+        const time = duration * i / steps;
+        const pointX = x(time);
+        const pointY = y(learningTargetAt(time, config, peaks));
+        i ? ctx.lineTo(pointX, pointY) : ctx.moveTo(pointX, pointY);
+      }
+      ctx.strokeStyle = '#3fb950';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      if (learningSamples.length) {
+        ctx.beginPath();
+        learningSamples.forEach((point, index) => {
+          const pointX = x(Math.min(point.time, duration));
+          const pointY = y(point.value);
+          index ? ctx.lineTo(pointX, pointY) : ctx.moveTo(pointX, pointY);
+        });
+        ctx.strokeStyle = '#58a6ff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      if (learningRunning) {
+        const cursorX = x(Math.min(elapsed, duration));
+        ctx.beginPath();
+        ctx.moveTo(cursorX, top);
+        ctx.lineTo(cursorX, height - bottom);
+        ctx.strokeStyle = '#e6edf380';
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = '11px system-ui';
+      ctx.fillStyle = '#3fb950';
+      ctx.fillText('Curva obiettivo', left + 6, top + 5);
+      ctx.fillStyle = '#58a6ff';
+      ctx.fillText('Pressione misurata', left + 6, top + 20);
     }
 
     function startGame() {
