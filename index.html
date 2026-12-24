@@ -239,8 +239,8 @@
 
       <div class="sub-grid">
         <div id="atm">-- atm</div>
-        <div id="mmHg">-- mmHg</div>
-        <div id="psi">-- psi</div>
+        <div id="maxPressure">Max: -- hPa</div>
+        <div id="averagePressure">Media: -- hPa</div>
       </div>
     </div>
 
@@ -249,10 +249,10 @@
     <label class="chart-options" for="timeframe">
       Intervallo
       <select id="timeframe">
-        <option value="30000">30 secondi</option>
+        <option value="10000">10 secondi</option>
+        <option value="30000" selected>30 secondi</option>
         <option value="60000">1 minuto</option>
-        <option value="300000" selected>5 minuti</option>
-        <option value="900000">15 minuti</option>
+        <option value="300000">5 minuti</option>
       </select>
     </label>
 
@@ -409,9 +409,13 @@
       try {
         setStatus('Ricerca dispositivo...');
         bleDevice = await navigator.bluetooth.requestDevice({
-          filters: [{ name: 'ManometroBLE' }],
+          acceptAllDevices: true,
           optionalServices: [SERVICE_UUID]
         });
+        if (!bleDevice.name || !bleDevice.name.toLowerCase().includes('manometro')) {
+          setStatus('Il nome del dispositivo Bluetooth deve contenere "manometro".');
+          return;
+        }
 
         bleDevice.addEventListener('gattserverdisconnected', onDisconnected);
 
@@ -475,8 +479,6 @@
 
       document.getElementById('hPa').textContent = hPa.toFixed(1);
       document.getElementById('atm').textContent = (hPa / 1013.25).toFixed(4) + ' atm';
-      document.getElementById('mmHg').textContent = (hPa * 0.750062).toFixed(1) + ' mmHg';
-      document.getElementById('psi').textContent = (hPa * 0.0145038).toFixed(2) + ' psi';
 
       hist.push({ value: hPa, time: Date.now() });
       if (hist.length > HISTORY_MAX) hist.shift();
@@ -952,6 +954,16 @@
       const endTime = Date.now();
       const startTime = endTime - duration;
       const points = hist.filter(point => point.time >= startTime);
+      if (points.length) {
+        const maxPressure = Math.max(...points.map(point => point.value));
+        const averagePressure = points.reduce((sum, point) => sum + point.value, 0) / points.length;
+        document.getElementById('maxPressure').textContent = `Max: ${maxPressure.toFixed(1)} hPa`;
+        document.getElementById('averagePressure').textContent =
+          `Media: ${averagePressure.toFixed(1)} hPa`;
+      } else {
+        document.getElementById('maxPressure').textContent = 'Max: -- hPa';
+        document.getElementById('averagePressure').textContent = 'Media: -- hPa';
+      }
       const left = 42, right = 8, top = 14, bottom = 24;
       const plotWidth = width - left - right;
       const plotHeight = height - top - bottom;
@@ -1022,7 +1034,7 @@
       ctx.font = '26px system-ui';
       ctx.fillStyle = '#8b949e';
       ctx.fillText(
-        `${document.getElementById('hPa').textContent} hPa  |  ${document.getElementById('atm').textContent}  |  ${document.getElementById('mmHg').textContent}  |  ${document.getElementById('psi').textContent}`,
+        `${document.getElementById('hPa').textContent} hPa  |  ${document.getElementById('atm').textContent}  |  ${document.getElementById('maxPressure').textContent}  |  ${document.getElementById('averagePressure').textContent}`,
         40, 105
       );
       ctx.font = '20px system-ui';
