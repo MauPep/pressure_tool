@@ -379,6 +379,7 @@
     let learningStartedAt = 0;
     let learningSamples = [];
     let learningFrameRequest = 0;
+    let hasPressureReading = false;
 
     document.getElementById('timeframe').addEventListener('change', draw);
     window.addEventListener('resize', draw);
@@ -471,6 +472,7 @@
 
       const hPa = event.target.value.getFloat32(0, true);
       currentPressure = hPa;
+      hasPressureReading = true;
       if (hPa < gameDifficulty.impulseThreshold) pressureImpulseArmed = true;
       else if (pressureImpulseArmed) {
         pressureImpulseArmed = false;
@@ -578,7 +580,7 @@
       if (learningFrameRequest) cancelAnimationFrame(learningFrameRequest);
       learningRunning = true;
       learningStartedAt = performance.now();
-      learningSamples = [];
+      learningSamples = hasPressureReading ? [{ time: 0, value: currentPressure }] : [];
       document.getElementById('btnLearningStart').disabled = true;
       document.getElementById('btnLearningStop').disabled = false;
       updateLearningStatus();
@@ -608,11 +610,21 @@
       } else {
         const elapsed = (performance.now() - learningStartedAt) / 1000;
         const peaks = getLearningPeaks(result.config);
-        if (elapsed >= learningDuration(result.config, peaks)) {
+        const duration = learningDuration(result.config, peaks);
+        if (elapsed >= duration) {
           learningRunning = false;
           document.getElementById('btnLearningStart').disabled = false;
           document.getElementById('btnLearningStop').disabled = true;
-          document.getElementById('learningStatus').textContent = 'Esercizio completato! Premi Inizia per ripeterlo.';
+          if (hasPressureReading) {
+            learningSamples.push({ time: duration, value: currentPressure });
+            const score = calculateLearningScore(result.config, peaks, duration);
+            document.getElementById('learningStatus').textContent =
+              `Esercizio completato! Accuratezza: ${score.percentage}% ` +
+              `(errore medio ${score.meanError.toFixed(1)} hPa). Premi Inizia per ripeterlo.`;
+          } else {
+            document.getElementById('learningStatus').textContent =
+              'Esercizio completato, ma non ho ricevuto dati di pressione. Connetti il manometro e riprova.';
+          }
         } else {
           updateLearningStatus(elapsed, result.config, peaks);
           learningFrameRequest = requestAnimationFrame(updateLearning);
@@ -621,18 +633,79 @@
       drawLearning();
     }
 
+    function calculateLearningScore(config, peaks, duration) {
+      const samples = learningSamples
+        .filter(point => point.time >= 0 && point.time <= duration)
+        .map(point => ({ time: point.time, value: point.value }));
+      if (!samples.length) return { percentage: 0, meanError: 0 };
+      if (samples[0].time > 0) samples.unshift({ time: 0, value: samples[0].value });
+      if (samples[samples.length - 1].time < duration) {
+        samples.push({ time: duration, value: samples[samples.length - 1].value });
+      }
+
+      const breakpoints = new Set(samples.map(point => point.time));
+      for (let index = 0; index < peaks.length; index++) {
+        const cycleStart = index * config.interval;
+        [cycleStart, cycleStart + config.rise, cycleStart + config.rise + config.hold,
+          cycleStart + config.rise + config.hold + config.fall].forEach(time => {
+          if (time > 0 && time < duration) breakpoints.add(time);
+        });
+      }
+      const times = Array.from(breakpoints).sort((a, b) => a - b);
+      let sampleIndex = 0;
+      let totalError = 0;
+      let totalTarget = 0;
+      let previousPressureError = 0;
+      let previousTarget = 0;
+      for (let index = 0; index < times.length; index++) {
+        const time = times[index];
+        while (sampleIndex < samples.length - 2 && samples[sampleIndex + 1].time < time) sampleIndex++;
+        const first = samples[sampleIndex];
+        const second = samples[Math.min(sampleIndex + 1, samples.length - 1)];
+        const fraction = second.time === first.time ? 0 : (time - first.time) / (second.time - first.time);
+        const pressure = first.value + (second.value - first.value) * fraction;
+        const target = learningTargetAt(time, config, peaks);
+        const error = pressure - target;
+        if (index === 0) {
+          previousPressureError = error;
+          previousTarget = target;
+          continue;
+        }
+
+        const previousTime = times[index - 1];
+        const previousError = previousPressureError;
+        const interval = time - previousTime;
+        const absoluteFirst = Math.abs(previousError);
+        const absoluteSecond = Math.abs(error);
+        totalError += previousError * error < 0
+          ? interval * (absoluteFirst ** 2 + absoluteSecond ** 2) / (2 * (absoluteFirst + absoluteSecond))
+          : interval * (absoluteFirst + absoluteSecond) / 2;
+        totalTarget += interval * (previousTarget + target) / 2;
+        previousPressureError = error;
+        previousTarget = target;
+      }
+      const meanError = totalError / duration;
+      const meanTarget = totalTarget / duration;
+      const scale = meanTarget > 0 ? meanTarget : 1;
+      return {
+        percentage: Math.round(Math.max(0, Math.min(100, (1 - meanError / scale) * 100))),
+        meanError
+      };
+    }
+
     function updateLearningStatus(elapsed, config, peaks) {
-      const validConfig = config || getLearningConfig();
-      if (validConfig.error) {
-        document.getElementById('learningStatus').textContent = validConfig.error;
+      const result = config ? { config } : getLearningConfig();
+      if (result.error) {
+        document.getElementById('learningStatus').textContent = result.error;
         return;
       }
       const currentTime = elapsed ?? (performance.now() - learningStartedAt) / 1000;
-      const activePeaks = peaks || getLearningPeaks(validConfig.config);
-      const target = learningTargetAt(currentTime, validConfig.config, activePeaks);
+      const activePeaks = peaks || getLearningPeaks(result.config);
+      const target = learningTargetAt(currentTime, result.config, activePeaks);
+      const pressure = hasPressureReading ? `${currentPressure.toFixed(1)} hPa` : '--.- hPa';
       document.getElementById('learningStatus').textContent =
-        `${learningPhaseAt(currentTime, validConfig.config, activePeaks)} · ` +
-        `Obiettivo ${target.toFixed(1)} hPa · Pressione ${currentPressure.toFixed(1)} hPa`;
+        `${learningPhaseAt(currentTime, result.config, activePeaks)} · ` +
+        `Obiettivo ${target.toFixed(1)} hPa · Pressione ${pressure}`;
     }
 
     function drawLearning() {
@@ -732,6 +805,31 @@
       ctx.fillText('Curva obiettivo', left + 6, top + 5);
       ctx.fillStyle = '#58a6ff';
       ctx.fillText('Pressione misurata', left + 6, top + 20);
+      if (hasPressureReading && learningRunning) {
+        const liveX = x(Math.min(elapsed, duration));
+        const liveY = y(currentPressure);
+        ctx.beginPath();
+        ctx.arc(liveX, liveY, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#58a6ff';
+        ctx.fill();
+      }
+
+      const badgeWidth = 128;
+      const badgeHeight = 42;
+      const badgeX = width - right - badgeWidth;
+      const badgeY = top + 4;
+      ctx.fillStyle = 'rgba(13, 17, 23, 0.88)';
+      ctx.fillRect(badgeX, badgeY, badgeWidth, badgeHeight);
+      ctx.strokeStyle = '#30363d';
+      ctx.strokeRect(badgeX, badgeY, badgeWidth, badgeHeight);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = '10px system-ui';
+      ctx.fillStyle = '#8b949e';
+      ctx.fillText('PRESSIONE LIVE', badgeX + 8, badgeY + 5);
+      ctx.font = 'bold 17px system-ui';
+      ctx.fillStyle = hasPressureReading ? '#58a6ff' : '#8b949e';
+      ctx.fillText(hasPressureReading ? `${currentPressure.toFixed(1)} hPa` : '--.- hPa', badgeX + 8, badgeY + 18);
     }
 
     function startGame() {
