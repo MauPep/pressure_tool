@@ -469,7 +469,7 @@
         <div class="run-bar">
           <div class="run-text">
             <div id="gameLivePressure">--.- hPa</div>
-            <div id="gameStatus" aria-live="polite">Premi Gioca e usa il manometro per nuotare.</div>
+            <div id="gameStatus" aria-live="polite">Collega il manometro per giocare.</div>
           </div>
           <button id="btnGameExit" type="button" hidden>Esci</button>
           <button id="btnGame" type="button" class="primary">Gioca</button>
@@ -1225,10 +1225,10 @@
       document.getElementById('levelView').hidden = false;
       document.getElementById('levelTitle').textContent = level.title;
       document.getElementById('exerciseDescription').textContent = level.subtitle;
-      setLearningStatus('Premi Inizia quando sei pronto.');
+      setLearningStatus(isDeviceConnected() ? 'Premi Inizia quando sei pronto.' : 'Collega il manometro per iniziare.');
       btnLearnSettings.setAttribute('aria-label', `Impostazioni ${level.title}`);
       updateLevelBestLine();
-      if (activeTab === 'learning') drawLearning();
+      updateDeviceGate();
     }
 
     function closeLearnLevel() {
@@ -1532,6 +1532,7 @@
       }
 
       isConnecting = true;
+      updateDeviceGate();
       btnConnect.disabled = true;
       btnConnect.textContent = 'Ricerca...';
       updateConnectionUI('connecting', 'Connessione...');
@@ -1576,6 +1577,8 @@
         const deviceLabel = bleDevice.name || 'ManometroBLE';
         updateConnectionUI('connected', `${deviceLabel} connesso`);
         setStatus(`Connesso a ${deviceLabel}`);
+        lastCompletedSamples = [];
+        setPanelStatus('Manometro collegato. Premi Inizia quando sei pronto.', 'Manometro collegato: puoi giocare.');
       } catch (error) {
         console.error(error);
         if (selectedDevice) {
@@ -1590,7 +1593,39 @@
         updateConnectionUI(cancelled ? '' : 'error', cancelled ? 'Disconnesso' : 'Errore connessione');
       } finally {
         isConnecting = false;
+        updateDeviceGate();
       }
+    }
+
+    // ── Exercises and game need a connected device; the level list and descriptions don't ──
+    function isDeviceConnected() {
+      return Boolean(pressureCharacteristic);
+    }
+
+    function updateDeviceGate() {
+      const connected = isDeviceConnected();
+      const connectLabel = isConnecting ? 'Connessione...' : 'Connetti';
+      const inGame = document.documentElement.classList.contains('playing');
+      btnLearningStart.textContent = connected ? 'Inizia' : connectLabel;
+      btnGame.textContent = connected ? (inGame ? 'Ricomincia' : 'Gioca') : connectLabel;
+      btnLearningStart.disabled = btnGame.disabled = isConnecting;
+      btnLearnSettings.hidden = !connected;
+      if (!connected) closeLearnSettingsModal();
+      // The guide stays hidden without a device, but a finished run remains readable
+      learningCanvas.hidden = !connected && !learningRunning && !lastCompletedSamples.length;
+      if (activeTab === 'learning' && !learningCanvas.hidden) drawLearning();
+    }
+
+    function setPanelStatus(learning, game) {
+      if (activeLearnLevelId) setLearningStatus(learning);
+      document.getElementById('gameStatus').textContent = game;
+    }
+
+    async function connectFromPanel() {
+      await connectBLE();
+      if (isDeviceConnected() || isConnecting) return;
+      const reason = document.getElementById('status').textContent;
+      setPanelStatus(reason, reason);
     }
 
     function resetConnectionState() {
@@ -1625,10 +1660,16 @@
       setStatus('Dispositivo disconnesso');
       if (learningRunning) {
         stopLearning('Esercizio interrotto: dispositivo disconnesso.');
+      } else if (activeLearnLevelId && !lastCompletedSamples.length) {
+        setLearningStatus('Collega il manometro per iniziare.');
       }
       if (gameRunning) {
         stopGame('Partita interrotta: dispositivo disconnesso.');
+      } else {
+        document.getElementById('gameStatus').textContent =
+          `${gameOver ? `Partita finita! Punteggio: ${gameScore}. ` : ''}Collega il manometro per giocare.`;
       }
+      updateDeviceGate();
     }
 
     function togglePause() {
@@ -2092,6 +2133,10 @@
     function startLearning() {
       const level = getActiveLevel();
       if (!level || learningRunning) return;
+      if (!isDeviceConnected()) {
+        connectFromPanel();
+        return;
+      }
       if (isPaused) {
         setLearningStatus('Il flusso è in pausa: premi Riprendi nella scheda Plot.');
         return;
@@ -2412,8 +2457,8 @@
       gameIntroRemaining = 0;
       gameFishY = 0;
       gameFishVelocity = 0;
-      btnGame.textContent = 'Gioca';
-      stopGame('Premi Gioca e usa il manometro per nuotare.');
+      updateDeviceGate();
+      stopGame(isDeviceConnected() ? 'Premi Gioca e usa il manometro per nuotare.' : 'Collega il manometro per giocare.');
       window.scrollTo(0, 0);
       btnGame.focus({ preventScroll: true });
     }
@@ -2434,6 +2479,10 @@
     }
 
     function startGame() {
+      if (!isDeviceConnected()) {
+        connectFromPanel();
+        return;
+      }
       if (gameFrameRequest) cancelAnimationFrame(gameFrameRequest);
       gameDifficultyName = document.getElementById('gameDifficulty').value;
       gameDifficulty = GAME_DIFFICULTIES[gameDifficultyName];
@@ -3049,6 +3098,7 @@
     renderLearnTiles();
     updateGameDifficultyUI();
     updateLivePressureBadges();
+    updateDeviceGate();
     let initialTab = 'pressure';
     try {
       const saved = localStorage.getItem(TAB_STORAGE_KEY);

@@ -10,6 +10,8 @@ L'app è organizzata in tre schede separate:
 2. **Learn**: sette livelli lungo il cavo di discesa, con il record personale: `Eq check`, `Tenuta`, `Impulsi rapidi`, `Minimo sforzo`, `Alla cieca`, `Mouthfill`, `Simulazione tuffo`. Ogni livello ha il grafico in alto, con il tempo che scende lungo il cavo, e un ingranaggio per le impostazioni, salvate per browser/dispositivo e ripristinabili. La calibrazione adatta gli obiettivi alla pressione comoda di chi usa l'app.
 3. **Play**: *Avventura subacquea* con modalità ad impulso (`Facile`, `Intermedio`, `Difficile`) e controllo continuo `Mouthfill` (`0–50 hPa`).
 
+Senza manometro connesso restano visibili l'elenco dei livelli, le descrizioni e la presentazione del gioco; grafico guida, impostazioni e avvio di esercizi e gioco si sbloccano con la connessione. È un deterrente, non una protezione: il codice arriva comunque al browser.
+
 ## Protocollo BLE
 
 | Elemento | UUID | Formato |
