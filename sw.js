@@ -1,8 +1,11 @@
-const CACHE_NAME = 'manometro-ble-v2';
+const CACHE_NAME = 'manometro-ble-v4';
 const APP_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './fonts/barlow-latin-400-normal.woff2',
+  './fonts/barlow-latin-600-normal.woff2',
+  './fonts/barlow-condensed-latin-600-normal.woff2',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',

@@ -6,9 +6,9 @@ Progressive Web App (PWA) single-file per leggere, visualizzare e usare per il t
 
 L'app è organizzata in tre schede separate:
 
-1. **Grafico**: lettura live in `hPa` e `atm` (pressione relativa), massimo e media sulla finestra selezionata (`10s`, `30s`, `1m`, `5m`), pausa/ripresa, azzeramento (tara) ed esportazione screenshot PNG.
-2. **Gioco**: *Avventura subacquea* con modalità ad impulso (`Facile`, `Intermedio`, `Difficile`) e controllo continuo `Mouthfill` (`0–50 hPa`).
-3. **Learning**: catalogo estensibile di esercizi guidati (`LEARNING_EXERCISES`). Attualmente include **Segui la curva**, con curva obiettivo a picchi configurabili (salita, mantenimento, discesa) e calcolo dell'accuratezza finale.
+1. **Plot**: lettura live in `hPa` e `atm` (pressione relativa), massimo e media sulla finestra selezionata (`10s`, `30s`, `1m`, `5m`), ispezione punto per punto (mouse o dito), zoom (rotella/pinch) e spostamento, pausa/ripresa, azzeramento (tara) ed esportazione screenshot PNG.
+2. **Learn**: sette livelli lungo il cavo di discesa, con il record personale: `Eq check`, `Tenuta`, `Impulsi rapidi`, `Minimo sforzo`, `Alla cieca`, `Mouthfill`, `Simulazione tuffo`. Ogni livello ha il grafico in alto, con il tempo che scende lungo il cavo, e un ingranaggio per le impostazioni, salvate per browser/dispositivo e ripristinabili. La calibrazione adatta gli obiettivi alla pressione comoda di chi usa l'app.
+3. **Play**: *Avventura subacquea* con modalità ad impulso (`Facile`, `Intermedio`, `Difficile`) e controllo continuo `Mouthfill` (`0–50 hPa`).
 
 ## Protocollo BLE
 
@@ -29,8 +29,20 @@ La ricerca BLE filtra i dispositivi che espongono `SERVICE_UUID` oppure hanno pr
   - `manifest.webmanifest`
   - `sw.js` (cache offline con strategia network-first per HTML e cache-first per risorse statiche)
   - `icons/icon-192.png`, `icons/icon-512.png`, `icons/icon-maskable-512.png`, `icons/apple-touch-icon.png`
+  - `fonts/` (Barlow e Barlow Condensed, licenza OFL, inclusi per l'uso offline)
 
-## Aggiungere un nuovo esercizio in Learning
+## Modificare i numeri dei livelli
 
-1. Aggiungi un nuovo blocco HTML dentro `#panelLearning` con un proprio `id` (es. `exercise-nuovo`).
-2. Registra l'esercizio nell'array `LEARNING_EXERCISES` in `index.html` con `id`, `name`, `description` e `panelId`.
+Tutti i valori di fabbrica sono in `LEVEL_NUMBERS`, all'inizio dello script in `index.html`. Subito sotto ci sono i limiti di sicurezza (`MAX_TARGET_HPA`, `SAFETY_STOP_HPA`) e lo sblocco progressivo (`UNLOCK_PERCENT`: `0` = tutto aperto, `75` = serve il 75% nel livello precedente).
+
+Le pressioni sono riferite a una pressione comoda di `REFERENCE_COMFORT_HPA`. Chi ha salvato impostazioni proprie continua a usare quelle finché non ripristina i valori di fabbrica. Il record vale solo per le impostazioni con cui è stato ottenuto.
+
+## Stile grafico
+
+I colori dell'interfaccia sono le variabili in `:root`. I colori dei grafici, il mare, il cavo e i personaggi (`ART`) sono nella sezione `Disegno` dello script.
+
+## Aggiungere un nuovo livello in Learn
+
+1. Aggiungi i valori di fabbrica in `LEVEL_NUMBERS`.
+2. Aggiungi una voce in `LEARN_LEVELS` con `id`, `title`, `hint` (riga breve nell'elenco), `subtitle`, `fields`, `build` e, se serve, `check` per validare le impostazioni.
+3. Scrivi la funzione `build(config)`, che restituisce durata, obiettivo da disegnare, testo di guida e punteggio (vedi il commento `Level runs`).

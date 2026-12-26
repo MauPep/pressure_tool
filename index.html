@@ -3,690 +3,528 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0d1117">
+  <meta name="theme-color" content="#d5e6e5">
   <meta name="description" content="Monitoraggio pressione Bluetooth Low Energy con grafico live, gioco subacqueo ed esercizi di training.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Manometro BLE">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <title>Manometro BLE</title>
   <style>
+    @font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url(./fonts/barlow-latin-400-normal.woff2) format('woff2'); }
+    @font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url(./fonts/barlow-latin-600-normal.woff2) format('woff2'); }
+    @font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-display: swap; src: url(./fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     :root {
-      --bg: #0d1117;
-      --surface: #161b22;
-      --surface-alt: #0d1117;
-      --border: #30363d;
-      --border-soft: #21262d;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --blue: #58a6ff;
-      --blue-btn: #1f6feb;
-      --green: #3fb950;
-      --green-btn: #238636;
-      --amber-btn: #9e6a03;
-      --red: #f85149;
-      --red-btn: #b62324;
-    }
-    html, body {
-      min-height: 100%;
+      --surface: #d5e6e5;
+      --ink: #0b2f3c;
+      --field: #ffffff;
+      --buoy: #f26b21;
+      --tag: #f2c230;
+      --error: #a3240f;
+      --ok: #1b6344;
+      --sea: linear-gradient(#1e7387 0 25%, #17627a 25% 50%, #11506a 50% 75%, #0c3f57 75%);
+      --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+      --gutter: 20px;
     }
     body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       margin: 0;
-      padding:
-        max(12px, env(safe-area-inset-top))
-        max(12px, env(safe-area-inset-right))
-        max(16px, env(safe-area-inset-bottom))
-        max(12px, env(safe-area-inset-left));
-      text-align: center;
+      background: var(--surface);
+      color: var(--ink);
+      font: 16px/1.35 Barlow, system-ui, sans-serif;
+      -webkit-text-size-adjust: 100%;
     }
+    h2, h3, p { margin: 0; }
     .app-shell {
       max-width: 520px;
+      min-height: 100vh;
+      min-height: 100dvh;
       margin: 0 auto;
-    }
-    .app-header {
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 14px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
+      flex-direction: column;
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-      text-align: left;
-    }
-    .brand img {
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
-      flex-shrink: 0;
-    }
-    .brand-text {
-      min-width: 0;
-    }
-    .brand-title {
-      margin: 0;
-      font-size: 15px;
-      font-weight: 700;
-      color: var(--text);
-      line-height: 1.2;
-    }
-    .connection-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 2px;
-      white-space: nowrap;
+    main { flex: 1; display: flex; flex-direction: column; }
+    main > section { flex: 1; display: flex; flex-direction: column; }
+    canvas { display: block; width: 100%; background: #17627a; }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
       overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 100%;
-    }
-    .status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #484f58;
-      flex-shrink: 0;
-    }
-    .status-dot.connected { background: var(--green); }
-    .status-dot.connecting { background: #d29922; }
-    .status-dot.error { background: var(--red); }
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-    .header-actions button {
-      flex: 0 0 auto;
-      padding: 8px 12px;
-      font-size: 13px;
+      clip-path: inset(50%);
       white-space: nowrap;
     }
-    .tab-bar {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 6px;
-      margin: 12px 0;
-      padding: 4px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-    }
-    .tab-bar button {
+
+    /* Buttons and fields */
+    button {
+      min-height: 44px;
+      padding: 10px 16px;
+      border: 1.5px solid var(--ink);
+      border-radius: 0;
       background: transparent;
-      color: var(--muted);
-      border: 0;
-      border-radius: 8px;
-      padding: 9px 8px;
-      font-size: 14px;
-      font-weight: 600;
+      color: var(--ink);
+      font: 600 17px/1.2 Barlow, system-ui, sans-serif;
       cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease;
     }
-    .tab-bar button:hover {
-      color: var(--text);
-      background: rgba(255, 255, 255, 0.04);
-    }
-    .tab-bar button[aria-selected="true"] {
-      background: var(--blue-btn);
-      color: #fff;
-    }
-    .tab-bar button:focus-visible,
-    button:focus-visible,
-    select:focus-visible,
-    input:focus-visible {
-      outline: 2px solid var(--blue);
+    button:hover:not(:disabled) { background: rgba(11, 47, 60, 0.1); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 3px solid var(--buoy);
       outline-offset: 2px;
     }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px 16px;
-      margin: 0;
+    button.primary, button.secondary, button.warning {
+      background: var(--buoy);
+      border-color: var(--buoy);
     }
-    .card h2 {
-      margin: 0;
-      color: var(--text);
-      font-size: 19px;
+    button.primary:hover:not(:disabled), button.secondary:hover:not(:disabled), button.warning:hover:not(:disabled) {
+      background: #ff8340;
     }
-    .panel-description {
-      margin: 6px 0 0;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.4;
-    }
-    #hPa {
-      font-size: 62px;
-      font-weight: 700;
-      line-height: 1.05;
-      font-variant-numeric: tabular-nums;
-    }
-    #hPaUnit {
-      color: var(--muted);
-      font-size: 16px;
-      margin-top: 2px;
-    }
-    .sub-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
-      margin-top: 12px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border-soft);
-      color: var(--muted);
-      font-size: 13px;
-      font-variant-numeric: tabular-nums;
-    }
-    canvas {
-      width: 100%;
-      height: 240px;
-      display: block;
-      margin-top: 14px;
-    }
-    #gameCanvas {
-      height: 260px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: #071d2b;
-    }
-    #learningCanvas {
-      height: 260px;
-      margin-top: 8px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: #071d2b;
-    }
-    .btn-group {
-      display: flex;
-      gap: 8px;
-      justify-content: center;
-      margin-top: 14px;
-    }
-    button {
-      background: var(--green-btn);
+    button.solid, button.paused, button[aria-pressed="true"] {
+      background: var(--ink);
       color: #fff;
+    }
+    button.solid:hover:not(:disabled), button.paused:hover:not(:disabled), button[aria-pressed="true"]:hover:not(:disabled) {
+      background: #17485a;
+    }
+    button.link, #btnConnect.danger {
+      padding: 10px 0;
       border: 0;
-      border-radius: 8px;
-      padding: 10px 14px;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      flex: 1;
-      min-width: 0;
-    }
-    button:disabled {
-      background: var(--border-soft);
-      color: #484f58;
-      cursor: not-allowed;
-    }
-    button.secondary { background: var(--blue-btn); }
-    button.warning { background: var(--amber-btn); }
-    button.danger { background: var(--red-btn); }
-    button.ghost {
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-    button.paused { background: var(--green-btn); }
-    #chart {
-      touch-action: none;
-      cursor: crosshair;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-    #chart.panning {
-      cursor: grabbing;
-    }
-    #chart.pan-mode {
-      cursor: grab;
-    }
-    .chart-inspect-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-top: 12px;
-      padding: 6px 10px;
-      background: var(--surface-alt);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      font-size: 12px;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-      min-height: 30px;
-    }
-    .chart-inspect-bar #inspectReadout {
-      text-align: left;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      background: none;
+      font-size: 15px;
+      text-decoration: underline;
+      text-underline-offset: 3px;
       white-space: nowrap;
-      min-width: 0;
-    }
-    .chart-inspect-bar #inspectReadout.active {
-      color: var(--blue);
-      font-weight: 600;
-    }
-    .chart-inspect-bar #zoomBadge {
-      color: var(--text);
-      font-weight: 600;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .chart-options {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 12px;
-      color: var(--muted);
-      font-size: 13px;
-    }
-    .timeframe-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .chart-zoom-controls {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-    .chart-zoom-controls button {
-      flex: 0 0 auto;
-      padding: 6px 9px;
-      font-size: 12px;
-      line-height: 1.1;
-      border-radius: 6px;
-      background: var(--surface-alt);
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-    .chart-zoom-controls button:hover:not(:disabled) {
-      border-color: var(--blue);
-      color: var(--blue);
-    }
-    .chart-zoom-controls button[aria-pressed="true"] {
-      background: var(--blue-btn);
-      border-color: var(--blue-btn);
-      color: #fff;
-    }
-    .chart-zoom-controls button.live-active {
-      background: var(--green-btn);
-      border-color: var(--green-btn);
-      color: #fff;
-    }
-    .chart-zoom-controls button:disabled {
-      opacity: 0.45;
-      color: var(--muted);
-      background: var(--surface-alt);
     }
     select, input[type="number"] {
-      background: var(--surface-alt);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 7px 10px;
-      font: inherit;
-    }
-    input[type="number"]:disabled,
-    select:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
+      display: block;
+      width: 100%;
+      height: 48px;
+      margin-top: 4px;
+      padding: 0 12px;
+      border: 1.5px solid var(--ink);
+      border-radius: 0;
+      background: var(--field);
+      color: var(--ink);
+      font: 600 17px Barlow, system-ui, sans-serif;
     }
     .field-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-      margin-top: 12px;
-      text-align: left;
+      align-items: end;
+      gap: 12px;
+      font-size: 15px;
     }
-    .field-grid label {
-      color: var(--muted);
-      font-size: 12px;
+
+    /* Header and navigation */
+    .app-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px var(--gutter) 4px;
+      font-size: 15px;
     }
-    .field-grid select,
-    .field-grid input {
-      display: block;
+    .connection { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .connection > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .status-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #5f7a82; }
+    .status-dot.connected { background: #1f8a5b; }
+    .status-dot.connecting { background: var(--tag); }
+    .status-dot.error { background: #c2261c; }
+    .header-actions { display: flex; align-items: center; gap: 14px; }
+    .app-shell:has(#panelLearning:not([hidden]) #levelView:not([hidden])) .app-header[data-state="connected"] { display: none; }
+    .tab-bar {
+      position: sticky;
+      bottom: 0;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      padding-bottom: env(safe-area-inset-bottom);
+      background: var(--surface);
+    }
+    .tab-bar button { min-height: 56px; border: 0; font-weight: 400; }
+    .tab-bar button[aria-selected="true"] { font-weight: 600; box-shadow: inset 0 4px var(--buoy); }
+    .tab-bar button:focus-visible { outline-offset: -4px; }
+
+    /* Plot */
+    .reading {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 var(--gutter) 14px;
+    }
+    .reading-value { display: flex; align-items: baseline; gap: 6px; font-family: var(--display); font-weight: 600; line-height: 0.9; }
+    #hPa { font-size: 84px; font-variant-numeric: tabular-nums; }
+    #hPaUnit { font-size: 28px; }
+    .sub-grid { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+    .chart-wrap { position: relative; }
+    #chart { height: clamp(220px, calc(100dvh - 500px), 420px); touch-action: none; cursor: crosshair; }
+    #chart.pan-mode { cursor: grab; }
+    #chart.panning { cursor: grabbing; }
+    #zoomBadge { position: absolute; top: 6px; right: 12px; color: #fff; font-size: 14px; pointer-events: none; }
+    .plot-controls { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 4px var(--gutter) 12px; }
+    .chart-inspect-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    #inspectReadout.active { font-weight: 600; }
+    .segmented { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .segmented button { padding: 8px 4px; font-size: 16px; }
+    .segmented button:not([aria-pressed="true"]):not(.live-active) { font-weight: 400; }
+    .segmented button.live-active { background: var(--ink); color: #fff; }
+    .main-controls { display: grid; grid-template-columns: 2fr 1fr; gap: 6px; }
+    .main-controls button { min-height: 52px; font-size: 18px; }
+    #status { min-height: 22px; font-size: 15px; }
+
+    /* Learn: levels along the descent line */
+    .screen-title {
+      font: 600 38px/1 var(--display);
+      text-wrap: balance;
+    }
+    .learn-intro { padding: 4px var(--gutter) 22px; }
+    .calibration-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; font-size: 15px; }
+    .level-line { position: relative; padding: 14px 0 6px; background: var(--sea); color: #fff; }
+    .level-line::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 24px;
+      left: 37px;
+      width: 6px;
+      background: repeating-linear-gradient(155deg, #fff 0 7px, #b9cbcf 7px 9px);
+    }
+    .level-line::after {
+      content: '';
+      position: absolute;
+      bottom: 18px;
+      left: 20px;
+      width: 40px;
+      height: 8px;
+      background: var(--tag);
+    }
+    .buoy { position: absolute; top: -13px; left: 27px; width: 26px; height: 26px; border-radius: 50%; background: var(--buoy); }
+    .level-row {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-content: center;
+      align-items: center;
+      gap: 2px 12px;
       width: 100%;
-      margin-top: 4px;
-    }
-    .exercise-picker {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-top: 12px;
-      padding: 10px 12px;
-      background: var(--surface-alt);
-      border: 1px solid var(--border);
-      border-radius: 10px;
+      min-height: 80px;
+      padding: 8px var(--gutter) 8px 80px;
+      border: 0;
+      color: #fff;
+      font-weight: 400;
       text-align: left;
     }
-    .exercise-picker label {
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 600;
-      white-space: nowrap;
+    .level-row::before {
+      content: '';
+      position: absolute;
+      top: calc(50% - 6px);
+      left: 32px;
+      width: 16px;
+      height: 12px;
+      background: #fff;
     }
-    .exercise-picker select {
-      flex: 1;
-      min-width: 0;
-    }
-    .exercise-badge {
-      display: inline-block;
-      margin-top: 10px;
-      padding: 3px 9px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      color: var(--muted);
-      font-size: 11px;
-    }
-    .live-strip {
-      display: flex;
+    .level-row.done::before { background: var(--tag); }
+    .level-row:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
+    .level-row:disabled { opacity: 1; color: #c3d6db; }
+    .level-row:disabled::before { background: #0c3f57; box-shadow: inset 0 0 0 2px #c3d6db; }
+    .level-row:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
+    .level-name { font: 600 25px/1.1 var(--display); }
+    .level-hint { grid-column: 1; font-size: 15px; line-height: 1.25; }
+    .level-score { grid-area: 1 / 2 / 3 / 3; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .safety-note { font-size: 15px; }
+    #learnTilesView > .safety-note { padding: 14px var(--gutter); }
+
+    /* Exercise */
+    #levelView { flex: 1; display: flex; flex-direction: column; }
+    .level-header {
+      display: grid;
+      grid-template-columns: 64px 1fr 64px;
       align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-top: 12px;
-      padding: 8px 12px;
-      background: var(--surface-alt);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      font-size: 12px;
+      padding: 6px 12px 6px var(--gutter);
     }
-    .legend {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      color: var(--muted);
+    .level-header h2 { font: 600 28px/1 var(--display); text-align: center; }
+    .level-header .link { justify-self: start; font-size: 16px; font-weight: 400; }
+    .icon-btn { justify-self: end; display: grid; place-items: center; width: 44px; padding: 0; border: 0; font-size: 20px; }
+    .icon-btn svg { width: 24px; height: 24px; }
+    #learningCanvas { height: max(300px, calc(100dvh - 310px)); }
+    .run-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 104px; padding: 14px var(--gutter) 8px; }
+    .run-bar button { flex: none; min-height: 52px; min-width: 112px; }
+    .run-text { min-width: 0; }
+    #learningStatus strong { display: block; font: 600 32px/1.05 var(--display); }
+    .level-notes { display: grid; gap: 6px; padding: 0 var(--gutter) 14px; font-size: 15px; }
+    #learningLivePressure, #gameLivePressure { font-variant-numeric: tabular-nums; }
+
+    /* Play */
+    .game-intro { display: grid; gap: 14px; padding: 6px var(--gutter) 16px; }
+    #gameCanvas { height: max(260px, calc(100dvh - 400px)); }
+    #gameLivePressure { font: 600 32px/1.05 var(--display); }
+    #panelGame .level-notes { margin-top: auto; }
+
+    /* While playing, the game takes the whole screen */
+    .playing { overflow: hidden; }
+    .playing .app-shell { max-width: none; height: 100dvh; min-height: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+    .playing :is(.app-header, .tab-bar, .game-intro, #panelGame .level-notes) { display: none; }
+    .playing main { min-height: 0; }
+    .playing #panelGame { display: flex; min-height: 0; }
+    .playing #gameCanvas { flex: 1; height: 0; min-height: 0; }
+    /* Fixed height, so a longer message never resizes the field mid-game */
+    .playing #panelGame .run-bar { flex: none; flex-wrap: nowrap; height: 84px; min-height: 0; padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left)); gap: 10px; }
+    .playing #panelGame .run-bar button { min-width: 0; min-height: 48px; padding: 8px 12px; font-size: 16px; }
+    .playing .run-text { flex: 1; max-height: 68px; overflow: hidden; }
+    .playing #gameLivePressure { font-size: 26px; }
+    .playing #gameStatus { font-size: 14px; line-height: 1.2; }
+
+    /* Dialogs */
+    .settings-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: rgba(8, 41, 58, 0.78);
     }
-    .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
+    .settings-dialog {
+      display: grid;
+      gap: 14px;
+      width: 100%;
+      max-width: 440px;
+      max-height: calc(100dvh - 32px);
+      overflow-y: auto;
+      padding: 14px var(--gutter) var(--gutter);
+      background: var(--surface);
     }
-    .legend-swatch {
-      width: 10px;
-      height: 3px;
-      border-radius: 2px;
-      display: inline-block;
-    }
-    .legend-swatch.target { background: var(--green); }
-    .legend-swatch.measured { background: var(--blue); }
-    .live-value {
-      font-weight: 700;
-      color: var(--blue);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .live-value.idle { color: var(--muted); }
-    .status-line {
-      min-height: 20px;
-      margin-top: 10px;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.4;
-    }
-    #status {
-      color: var(--muted);
-      font-size: 13px;
-      margin-top: 12px;
-      min-height: 18px;
-    }
-    @media (max-width: 390px) {
-      .app-header {
-        flex-wrap: wrap;
-      }
-      .header-actions {
-        width: 100%;
-      }
-      .header-actions button {
-        flex: 1;
-      }
-      .sub-grid {
-        font-size: 12px;
-      }
-    }
+    .settings-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .settings-dialog h3 { font: 600 28px/1.05 var(--display); }
+    .settings-dialog .icon-btn { margin-right: -12px; }
+    .settings-note { font-size: 15px; }
+    .settings-feedback { min-height: 21px; font-size: 15px; font-weight: 600; }
+    .settings-feedback.error { color: var(--error); }
+    .settings-feedback.ok { color: var(--ok); }
+    .settings-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .calibration-measure { min-height: 48px; }
+
     @media (orientation: landscape) and (max-height: 600px) {
-      body {
-        padding:
-          max(6px, env(safe-area-inset-top))
-          max(8px, env(safe-area-inset-right))
-          max(6px, env(safe-area-inset-bottom))
-          max(8px, env(safe-area-inset-left));
-      }
-      .app-shell {
-        max-width: none;
-      }
-      .app-header {
-        padding: 6px 12px;
-      }
-      .tab-bar {
-        margin: 6px 0;
-        padding: 3px;
-      }
-      .tab-bar button {
-        padding: 6px 8px;
-        font-size: 13px;
-      }
-      .pressure-card {
-        display: grid;
-        grid-template-columns: minmax(190px, 0.78fr) minmax(0, 2fr);
-        grid-template-areas:
-          "reading inspect"
-          "options chart"
-          "buttons chart"
-          "export chart"
-          "status chart";
-        grid-template-rows: auto auto auto auto 1fr;
-        gap: 6px 16px;
-        min-height: calc(100dvh - 118px);
-        padding: 10px 14px;
-      }
-      .reading { grid-area: reading; align-self: center; }
-      .chart-inspect-bar { grid-area: inspect; margin-top: 0; }
-      .chart-options { grid-area: options; margin-top: 2px; justify-content: center; }
-      #chart {
-        grid-area: chart;
-        height: calc(100dvh - 180px);
-        min-height: 150px;
-        margin: 0;
-        align-self: stretch;
-      }
-      .btn-group.main-controls { grid-area: buttons; margin-top: 8px; }
-      .btn-group.export { grid-area: export; margin-top: 6px; }
-      #status { grid-area: status; margin-top: 6px; align-self: start; }
-      #hPa { font-size: clamp(38px, 11vh, 56px); }
-      .sub-grid { font-size: 11px; gap: 4px; }
-      button { padding: 8px 8px; font-size: 12px; }
-      #gameCanvas { height: max(180px, calc(100dvh - 230px)); }
-      #learningCanvas { height: max(180px, calc(100dvh - 260px)); }
+      .app-shell { max-width: none; }
+      .tab-bar button { min-height: 44px; }
+      #panelPressure { display: grid; grid-template: "reading chart" auto "controls chart" 1fr / minmax(250px, 5fr) 8fr; }
+      .reading { grid-area: reading; padding-bottom: 6px; }
+      #hPa { font-size: 52px; }
+      #hPaUnit { font-size: 20px; }
+      .sub-grid { font-size: 14px; }
+      .chart-wrap { grid-area: chart; }
+      #chart { height: max(200px, calc(100dvh - 104px)); }
+      .plot-controls { grid-area: controls; gap: 6px; padding-bottom: 6px; }
+      #levelView { display: grid; grid-template: "head plot" auto "run plot" auto "notes plot" 1fr / minmax(250px, 5fr) 8fr; }
+      .level-header { grid-area: head; }
+      .level-header h2 { font-size: 22px; }
+      .level-header { grid-template-columns: 52px 1fr 44px; }
+      #learningCanvas { grid-area: plot; height: max(240px, calc(100dvh - 52px)); }
+      .run-bar { grid-area: run; flex-wrap: wrap; }
+      .level-notes { grid-area: notes; align-content: start; }
+      #panelGame { display: grid; grid-template: "intro game" auto "run game" auto "notes game" 1fr / minmax(250px, 5fr) 8fr; }
+      .game-intro { grid-area: intro; }
+      #gameCanvas { grid-area: game; height: max(220px, calc(100dvh - 104px)); }
+      #panelGame .level-notes { margin-top: 0; }
+      #panelGame .screen-title { font-size: 26px; }
+      .game-intro { gap: 8px; padding-bottom: 4px; }
+      #panelGame .run-bar { flex-wrap: nowrap; min-height: 0; padding-top: 8px; }
+      #panelGame .run-bar button { min-width: 0; }
     }
   </style>
 </head>
 <body>
   <div class="app-shell">
-    <header class="app-header">
-      <div class="brand">
-        <img src="./icons/icon-192.png" alt="Icona Manometro BLE" width="34" height="34">
-        <div class="brand-text">
-          <h1 class="brand-title">Manometro BLE</h1>
-          <div class="connection-pill" aria-live="polite">
-            <span class="status-dot" id="connectionDot" aria-hidden="true"></span>
-            <span id="connectionLabel">Disconnesso</span>
-          </div>
-        </div>
+    <h1 class="visually-hidden">Manometro BLE</h1>
+    <header class="app-header" id="appHeader">
+      <div class="connection" aria-live="polite">
+        <span class="status-dot" id="connectionDot" aria-hidden="true"></span>
+        <span id="connectionLabel">Disconnesso</span>
       </div>
       <div class="header-actions">
-        <button id="btnInstall" type="button" class="ghost" hidden>Installa App</button>
+        <button id="btnInstall" type="button" class="link" hidden>Installa app</button>
         <button id="btnConnect" type="button" class="secondary">Connetti</button>
       </div>
     </header>
 
-    <nav class="tab-bar" role="tablist" aria-label="Modalità applicazione">
-      <button id="tabBtnPressure" type="button" role="tab" aria-selected="true" aria-controls="panelPressure">Grafico</button>
-      <button id="tabBtnGame" type="button" role="tab" aria-selected="false" aria-controls="panelGame" tabindex="-1">Gioco</button>
-      <button id="tabBtnLearning" type="button" role="tab" aria-selected="false" aria-controls="panelLearning" tabindex="-1">Learning</button>
-    </nav>
-
     <main>
-      <section id="panelPressure" class="card pressure-card" role="tabpanel" aria-labelledby="tabBtnPressure">
+      <section id="panelPressure" role="tabpanel" aria-labelledby="tabBtnPressure">
         <div class="reading">
-          <div id="hPa">--</div>
-          <div id="hPaUnit">hPa</div>
-
+          <div class="reading-value">
+            <span id="hPa">--</span>
+            <span id="hPaUnit">hPa</span>
+          </div>
           <div class="sub-grid">
-            <div id="atm">-- atm</div>
             <div id="maxPressure">Max: -- hPa</div>
             <div id="averagePressure">Media: -- hPa</div>
+            <div id="atm">-- atm</div>
           </div>
         </div>
 
-        <div class="chart-inspect-bar">
-          <span id="inspectReadout" aria-live="polite">Passa o tocca il grafico per ispezionare</span>
+        <div class="chart-wrap">
+          <canvas id="chart" aria-label="Grafico pressione in tempo reale interattivo: passa o tocca per ispezionare, rotella o pinch per lo zoom"></canvas>
           <span id="zoomBadge">Live</span>
         </div>
 
-        <canvas id="chart" aria-label="Grafico pressione in tempo reale interattivo: passa o tocca per ispezionare, rotella o pinch per lo zoom"></canvas>
-
-        <div class="chart-options">
-          <label class="timeframe-label" for="timeframe">
-            Intervallo
-            <select id="timeframe">
-              <option value="10000">10 s</option>
-              <option value="30000" selected>30 s</option>
-              <option value="60000">1 min</option>
-              <option value="300000">5 min</option>
-            </select>
-          </label>
-          <div class="chart-zoom-controls" role="group" aria-label="Controlli zoom grafico">
+        <div class="plot-controls">
+          <div class="chart-inspect-bar">
+            <span id="inspectReadout" aria-live="polite">Tocca il grafico per leggere un punto</span>
+            <button id="btnSave" type="button" class="link">Salva screenshot</button>
+          </div>
+          <div id="timeframe" class="segmented" role="group" aria-label="Intervallo">
+            <button type="button" data-ms="10000" aria-pressed="false">10 s</button>
+            <button type="button" data-ms="30000" aria-pressed="true">30 s</button>
+            <button type="button" data-ms="60000" aria-pressed="false">1 min</button>
+            <button type="button" data-ms="300000" aria-pressed="false">5 min</button>
+          </div>
+          <div class="segmented" role="group" aria-label="Controlli zoom grafico">
             <button id="btnZoomOut" type="button" title="Zoom indietro" aria-label="Zoom indietro">−</button>
             <button id="btnZoomIn" type="button" title="Zoom avanti" aria-label="Zoom avanti">+</button>
             <button id="btnPanMode" type="button" aria-pressed="false" title="Attiva trascinamento con un dito">Sposta</button>
             <button id="btnZoomReset" type="button" class="live-active" title="Torna alla vista live">Live</button>
           </div>
-        </div>
-
-        <div class="btn-group main-controls">
-          <button id="btnPause" type="button" class="warning" disabled>Pausa</button>
-          <button id="btnZero" type="button" disabled>Azzera</button>
-        </div>
-        <div class="btn-group export">
-          <button id="btnSave" type="button" class="secondary">Salva screenshot</button>
-        </div>
-
-        <div id="status" role="status" aria-live="polite">Pronto per la connessione</div>
-      </section>
-
-      <section id="panelGame" class="card" role="tabpanel" aria-labelledby="tabBtnGame" hidden>
-        <h2 id="gameTitle">Avventura subacquea</h2>
-        <p class="panel-description" id="gameDescription">Soffia nel manometro: ogni impulso fa salire il personaggio.</p>
-
-        <div class="field-grid">
-          <label for="gameCharacter">Personaggio
-            <select id="gameCharacter">
-              <option value="🐟">Pesciolino</option>
-              <option value="🦭">Foca</option>
-              <option value="🐳">Balena</option>
-              <option value="🧜‍♀️">Sirena</option>
-              <option value="🧜‍♂️">Tritone</option>
-            </select>
-          </label>
-          <label for="gameDifficulty">Livello
-            <select id="gameDifficulty">
-              <option value="easy">Facile</option>
-              <option value="normal" selected>Intermedio</option>
-              <option value="hard">Difficile</option>
-              <option value="mouthfill">Mouthfill</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="live-strip">
-          <span class="legend">Pressione live</span>
-          <span class="live-value idle" id="gameLivePressure">--.- hPa</span>
-        </div>
-
-        <canvas id="gameCanvas" aria-label="Gioco subacqueo tra gli ostacoli"></canvas>
-        <div id="gameStatus" class="status-line" aria-live="polite">Premi Gioca e usa il manometro per nuotare.</div>
-
-        <div class="btn-group">
-          <button id="btnGame" type="button">Gioca</button>
-        </div>
-      </section>
-
-      <section id="panelLearning" class="card" role="tabpanel" aria-labelledby="tabBtnLearning" hidden>
-        <h2 id="learningTitle">Learning</h2>
-        <p class="panel-description">Scegli un esercizio guidato per allenare il controllo della pressione.</p>
-
-        <div class="exercise-picker">
-          <label for="learningExercise">Esercizio</label>
-          <select id="learningExercise"></select>
-        </div>
-
-        <div id="exercise-follow-curve">
-          <p class="panel-description" id="exerciseDescription"></p>
-
-          <div class="field-grid learning-options">
-            <label for="learningStart">Primo picco (hPa)
-              <input id="learningStart" type="number" min="0" step="1" value="20">
-            </label>
-            <label for="learningIncrement">Incremento (hPa)
-              <input id="learningIncrement" type="number" min="0.1" step="0.5" value="10">
-            </label>
-            <label for="learningMaximum">Picco massimo (hPa)
-              <input id="learningMaximum" type="number" min="0" step="1" value="80">
-            </label>
-            <label for="learningInterval">Intervallo picchi (s)
-              <input id="learningInterval" type="number" min="0.1" step="0.1" value="3">
-            </label>
-            <label for="learningRise">Salita (s)
-              <input id="learningRise" type="number" min="0.1" step="0.1" value="1">
-            </label>
-            <label for="learningHold">Mantenimento (s)
-              <input id="learningHold" type="number" min="0" step="0.1" value="1">
-            </label>
-            <label for="learningFall">Discesa (s)
-              <input id="learningFall" type="number" min="0.1" step="0.1" value="1">
-            </label>
+          <div class="main-controls">
+            <button id="btnPause" type="button" class="warning" disabled>Pausa</button>
+            <button id="btnZero" type="button" disabled>Azzera</button>
           </div>
+          <div id="status" role="status" aria-live="polite">Pronto per la connessione</div>
+        </div>
+      </section>
 
-          <div class="live-strip">
-            <div class="legend" aria-hidden="true">
-              <span class="legend-item"><span class="legend-swatch target"></span>Obiettivo</span>
-              <span class="legend-item"><span class="legend-swatch measured"></span>Misurata</span>
+      <section id="panelLearning" role="tabpanel" aria-labelledby="tabBtnLearning" hidden>
+        <div id="learnTilesView">
+          <div class="learn-intro">
+            <h2 class="screen-title">Allenare la compensazione</h2>
+            <div class="calibration-strip">
+              <span id="calibrationLabel"></span>
+              <button id="btnCalibrate" type="button" class="link">Calibra</button>
             </div>
-            <span class="live-value idle" id="learningLivePressure">--.- hPa</span>
           </div>
-
-          <canvas id="learningCanvas" aria-label="Confronto in tempo reale tra pressione misurata e curva obiettivo"></canvas>
-          <div id="learningStatus" class="status-line" aria-live="polite">Configura la curva e premi Inizia.</div>
-
-          <div class="btn-group">
-            <button id="btnLearningStart" type="button">Inizia</button>
-            <button id="btnLearningStop" type="button" class="warning" disabled>Interrompi</button>
+          <div class="level-line">
+            <span class="buoy" aria-hidden="true"></span>
+            <div id="learnLevelGrid"></div>
           </div>
+          <p class="safety-note">Non forzare mai: se senti dolore o fastidio alle orecchie, fermati.</p>
+        </div>
+
+        <div id="levelView" hidden>
+          <div class="level-header">
+            <button id="btnLearnBack" type="button" class="link" aria-label="Torna ai livelli">Livelli</button>
+            <h2 id="levelTitle"></h2>
+            <button id="btnLearnSettings" type="button" class="icon-btn gear" aria-label="Impostazioni Eq check" title="Impostazioni">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </button>
+          </div>
+          <canvas id="learningCanvas" role="img" aria-label="Il tempo scende lungo il cavo, la pressione cresce verso destra: obiettivo in bianco, la tua pressione in arancione"></canvas>
+          <div class="run-bar">
+            <div class="run-text">
+              <div id="learningStatus" aria-live="polite"></div>
+              <div>La tua pressione: <span id="learningLivePressure">--.- hPa</span></div>
+            </div>
+            <button id="btnLearningStart" type="button" class="primary">Inizia</button>
+            <button id="btnLearningStop" type="button" class="solid" hidden>Interrompi</button>
+          </div>
+          <div class="level-notes">
+            <p id="levelBest"></p>
+            <p id="exerciseDescription"></p>
+            <p>Fermati se senti dolore.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="panelGame" role="tabpanel" aria-labelledby="tabBtnGame" hidden>
+        <div class="game-intro">
+          <h2 class="screen-title">Avventura subacquea</h2>
+          <div class="field-grid">
+            <label for="gameCharacter">Personaggio
+              <select id="gameCharacter">
+                <option value="fish">Pesciolino</option>
+                <option value="seal">Foca</option>
+                <option value="whale">Balena</option>
+                <option value="mermaid">Sirena</option>
+                <option value="merman">Tritone</option>
+              </select>
+            </label>
+            <label for="gameDifficulty">Livello
+              <select id="gameDifficulty">
+                <option value="easy">Facile</option>
+                <option value="normal" selected>Intermedio</option>
+                <option value="hard">Difficile</option>
+                <option value="mouthfill">Mouthfill</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <canvas id="gameCanvas" role="img" aria-label="Gioco subacqueo tra gli scogli"></canvas>
+        <div class="run-bar">
+          <div class="run-text">
+            <div id="gameLivePressure">--.- hPa</div>
+            <div id="gameStatus" aria-live="polite">Premi Gioca e usa il manometro per nuotare.</div>
+          </div>
+          <button id="btnGameExit" type="button" hidden>Esci</button>
+          <button id="btnGame" type="button" class="primary">Gioca</button>
+        </div>
+        <div class="level-notes">
+          <p id="gameDescription"></p>
         </div>
       </section>
     </main>
+
+    <nav class="tab-bar" role="tablist" aria-label="Modalità applicazione">
+      <button id="tabBtnPressure" type="button" role="tab" aria-selected="true" aria-controls="panelPressure">Plot</button>
+      <button id="tabBtnLearning" type="button" role="tab" aria-selected="false" aria-controls="panelLearning" tabindex="-1">Learn</button>
+      <button id="tabBtnGame" type="button" role="tab" aria-selected="false" aria-controls="panelGame" tabindex="-1">Play</button>
+    </nav>
+  </div>
+
+  <div id="learnSettingsModal" class="settings-backdrop" role="dialog" aria-modal="true" aria-labelledby="learnSettingsTitle" hidden>
+    <div class="settings-dialog">
+      <div class="settings-dialog-header">
+        <h3 id="learnSettingsTitle">Impostazioni</h3>
+        <button id="btnCloseLearnSettings" type="button" class="icon-btn" aria-label="Chiudi impostazioni">✕</button>
+      </div>
+      <p class="settings-note">Le modifiche vengono salvate solo su questo browser/dispositivo.</p>
+
+      <div id="learnSettingsFields" class="field-grid"></div>
+
+      <div id="learnSettingsFeedback" class="settings-feedback" aria-live="polite"></div>
+
+      <div class="settings-actions">
+        <button id="btnResetLearnSettings" type="button" >Ripristina fabbrica</button>
+        <button id="btnSaveLearnSettings" type="button" class="secondary">Salva e chiudi</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="calibrationModal" class="settings-backdrop" role="dialog" aria-modal="true" aria-labelledby="calibrationTitle" hidden>
+    <div class="settings-dialog">
+      <div class="settings-dialog-header">
+        <h3 id="calibrationTitle">Calibra gli obiettivi</h3>
+        <button id="btnCloseCalibration" type="button" class="icon-btn" aria-label="Chiudi calibrazione">✕</button>
+      </div>
+      <p class="settings-note">Compensa 3 volte con la forza che useresti in acqua, senza cercare il massimo. Gli obiettivi di tutti i livelli si adattano, tranne nei livelli che hai personalizzato.</p>
+      <div class="field-grid">
+        <label for="calibrationInput">Pressione comoda (hPa)
+          <input id="calibrationInput" type="number" inputmode="decimal" step="1">
+        </label>
+        <button id="btnCalibrationMeasure" type="button" class="calibration-measure">Misura (10 s)</button>
+      </div>
+      <div id="calibrationFeedback" class="settings-feedback" aria-live="polite"></div>
+      <div class="settings-actions">
+        <button id="btnRemoveCalibration" type="button" >Usa standard</button>
+        <button id="btnSaveCalibration" type="button" class="secondary">Salva</button>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -699,15 +537,136 @@
     const HISTORY_MAX = 60000;
     const EPS = 1e-9;
     const TAB_STORAGE_KEY = 'manometro_active_tab';
+    const LEARN_SETTINGS_STORAGE_KEY = 'manometro_learn_settings_v1';
+    // ───────────────────────────── NUMERI DEI LIVELLI ─────────────────────────────
+    // Valori di fabbrica: modifica qui. Pressioni in hPa, tempi in secondi.
+    // Le pressioni valgono per una "pressione comoda" pari a REFERENCE_COMFORT_HPA e
+    // vengono riscalate per chi ha fatto la calibrazione.
+    const LEVEL_NUMBERS = {
+      'eq-check':  { start: 20, increment: 10, maximum: 80, interval: 3, rise: 1, hold: 1, fall: 1 },
+      'hold':      { target: 30, firstTolerance: 5, lastTolerance: 3, hold1: 10, hold2: 20, hold3: 30, rest: 5, settle: 1.5 },
+      'pulses':    { target: 30, tolerance: 5, count: 12, firstInterval: 2.5, lastInterval: 1.2, timing: 0.3, release: 5 },
+      'effort':    { low: 10, high: 20, tolerance: 3, count: 6, hold: 3, rest: 3, settle: 1.5, penalty: 10 },
+      'blind':     { start: 20, increment: 10, maximum: 40, interval: 4, rise: 1, hold: 1.5, fall: 1, rest: 4 },
+      'mouthfill': { target: 25, tolerance: 5, duration: 60, settle: 5, grace: 0.3 },
+      'dive':      { depth: 30, speed: 1, ratio: 10, pressure: 20, timing: 0.5, release: 5 }
+    };
+    const REFERENCE_COMFORT_HPA = 80;       // pressione comoda a cui corrispondono i valori sopra
+    const COMFORT_RANGE_HPA = [30, 100];    // calibrazione minima e massima accettata
+    const MAX_TARGET_HPA = 100;             // nessun obiettivo può superare questo valore
+    const SAFETY_STOP_HPA = 120;            // oltre questa pressione l'esercizio si interrompe
+    const UNLOCK_PERCENT = 0;               // 0 = tutti i livelli aperti; 75 = serve il 75% nel precedente
+    const PULSE_WEIGHTS = { accuracy: 0.4, timing: 0.3, release: 0.3 };
+    const LEAD_IN_S = 3;                    // secondi di preparazione prima dell'esercizio
+    // ───────────────────────────────────────────────────────────────────────────────
 
-    const LEARNING_EXERCISES = [
-      {
-        id: 'follow-curve',
-        name: 'Segui la curva',
-        description: 'Segui in tempo reale la curva obiettivo (salita, mantenimento e discesa) con la pressione del manometro.',
-        panelId: 'exercise-follow-curve'
-      }
+    const LEARN_RESULTS_STORAGE_KEY = 'manometro_learn_results_v1';
+    const LEARN_CALIBRATION_STORAGE_KEY = 'manometro_learn_calibration_v1';
+
+    // kind: 'pressure' (riscalata e limitata), 'tolerance' (riscalata, min 2 hPa), 'count' (intero), 'plain'
+    const field = (key, label, kind = 'plain', min = 0.1, step = 0.1) => ({ key, label, kind, min, step });
+    const CURVE_FIELDS = [
+      field('start', 'Primo picco (hPa)', 'pressure', 0, 1),
+      field('increment', 'Incremento (hPa)', 'pressure', 0.1, 0.5),
+      field('maximum', 'Picco massimo (hPa)', 'pressure', 0, 1),
+      field('interval', 'Intervallo picchi (s)'),
+      field('rise', 'Salita (s)'),
+      field('hold', 'Mantenimento (s)', 'plain', 0),
+      field('fall', 'Discesa (s)')
     ];
+
+    const LEARN_LEVELS = [
+      {
+        id: 'eq-check', title: 'Eq check',
+        hint: 'Picchi sempre più alti',
+        subtitle: 'Segui la curva a picchi progressivi (salita, mantenimento, discesa).',
+        fields: CURVE_FIELDS, check: checkCurveConfig, build: buildEqCheckRun
+      },
+      {
+        id: 'hold', title: 'Tenuta',
+        hint: 'Fermo dentro la fascia',
+        subtitle: 'Resta nella fascia per tre tenute sempre più lunghe, mentre la fascia si stringe.',
+        fields: [
+          field('target', 'Obiettivo (hPa)', 'pressure', 1, 1),
+          field('firstTolerance', 'Fascia iniziale (± hPa)', 'tolerance', 0.5, 0.5),
+          field('lastTolerance', 'Fascia finale (± hPa)', 'tolerance', 0.5, 0.5),
+          field('hold1', 'Tenuta 1 (s)', 'plain', 1, 1),
+          field('hold2', 'Tenuta 2 (s)', 'plain', 1, 1),
+          field('hold3', 'Tenuta 3 (s)', 'plain', 1, 1),
+          field('rest', 'Recupero (s)', 'plain', 1, 0.5),
+          field('settle', 'Tempo per salire (s)', 'plain', 0, 0.5)
+        ],
+        build: buildHoldRun
+      },
+      {
+        id: 'pulses', title: 'Impulsi rapidi',
+        hint: 'Brevi, a ritmo crescente',
+        subtitle: 'Impulsi brevi e precisi a ritmo crescente. Tra uno e l’altro rilascia del tutto.',
+        fields: [
+          field('target', 'Obiettivo (hPa)', 'pressure', 1, 1),
+          field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5),
+          field('count', 'Numero impulsi', 'count', 2, 1),
+          field('firstInterval', 'Ritmo iniziale (s)'),
+          field('lastInterval', 'Ritmo finale (s)'),
+          field('timing', 'Tolleranza tempo (± s)', 'plain', 0.05, 0.05),
+          field('release', 'Rilascio sotto (hPa)', 'plain', 0.5, 0.5)
+        ],
+        check: c => c.release >= c.target ? 'Il rilascio deve essere più basso dell’obiettivo.'
+          : c.timing * 2 > Math.min(c.firstInterval, c.lastInterval) ? 'La tolleranza sul tempo è troppo ampia per questo ritmo.' : '',
+        build: buildPulsesRun
+      },
+      {
+        id: 'effort', title: 'Minimo sforzo',
+        hint: 'Poca pressione, senza eccessi',
+        subtitle: 'Raggiungi pressioni basse con delicatezza. Superare la fascia costa punti.',
+        fields: [
+          field('low', 'Obiettivo minimo (hPa)', 'pressure', 1, 1),
+          field('high', 'Obiettivo massimo (hPa)', 'pressure', 1, 1),
+          field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5),
+          field('count', 'Ripetizioni', 'count', 1, 1),
+          field('hold', 'Mantenimento (s)', 'plain', 0.5, 0.5),
+          field('rest', 'Recupero (s)', 'plain', 1, 0.5),
+          field('settle', 'Tempo per salire (s)', 'plain', 0, 0.5),
+          field('penalty', 'Penalità (punti per hPa)', 'plain', 0, 1)
+        ],
+        check: c => c.high < c.low ? 'L’obiettivo massimo deve essere ≥ del minimo.' : '',
+        build: buildEffortRun
+      },
+      {
+        id: 'blind', title: 'Alla cieca',
+        hint: 'La stessa curva, senza vederla',
+        subtitle: 'Prima segui la curva vedendo la tua pressione, poi ripetila senza vederla.',
+        fields: [...CURVE_FIELDS, field('rest', 'Pausa tra i due giri (s)', 'plain', 1, 0.5)],
+        check: checkCurveConfig, build: buildBlindRun
+      },
+      {
+        id: 'mouthfill', title: 'Mouthfill',
+        hint: 'Carica costante, senza cali',
+        subtitle: 'Mantieni la carica a pressione costante. Il tempo si ferma al primo calo.',
+        fields: [
+          field('target', 'Obiettivo (hPa)', 'pressure', 1, 1),
+          field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5),
+          field('duration', 'Durata (s)', 'plain', 5, 5),
+          field('settle', 'Tempo per salire (s)', 'plain', 1, 0.5),
+          field('grace', 'Calo tollerato (s)', 'plain', 0, 0.1)
+        ],
+        build: buildMouthfillRun
+      },
+      {
+        id: 'dive', title: 'Simulazione tuffo',
+        hint: 'Compensa mentre l’apneista scende',
+        subtitle: 'Compensa a ogni segnale mentre l’apneista scende: vicino alla superficie sono più ravvicinati.',
+        fields: [
+          field('depth', 'Profondità (m)', 'plain', 2, 1),
+          field('speed', 'Velocità (m/s)', 'plain', 0.2, 0.1),
+          field('ratio', 'Compensa ogni +% pressione', 'plain', 3, 1),
+          field('pressure', 'Pressione minima (hPa)', 'pressure', 1, 1),
+          field('timing', 'Tolleranza tempo (± s)', 'plain', 0.05, 0.05),
+          field('release', 'Rilascio sotto (hPa)', 'plain', 0.5, 0.5)
+        ],
+        check: checkDiveConfig, build: buildDiveRun
+      }
+    ].map((level, index) => ({ ...level, number: index + 1 }));
 
     const GAME_DIFFICULTIES = {
       easy: { impulseThreshold: 20, gravity: 500, flapVelocity: -230, pipeSpeed: 95, pipeGap: 132, spawnInterval: 1.9 },
@@ -715,6 +674,7 @@
       hard: { impulseThreshold: 40, gravity: 800, flapVelocity: -280, pipeSpeed: 155, pipeGap: 90, spawnInterval: 1.4 },
       mouthfill: { impulseThreshold: 20, gravity: 500, flapVelocity: -230, pipeSpeed: 95, pipeGap: 132, spawnInterval: 1.9 }
     };
+    const GAME_REFERENCE_HEIGHT = 260; // altezza del campo per cui sono tarate le difficoltà
     const GAME_PIPE_WIDTH = 48;
     const GAME_PIPE_MARGIN = 26;
     const GAME_FISH_RADIUS = 18;
@@ -722,8 +682,8 @@
 
     const TABS = [
       { id: 'pressure', button: document.getElementById('tabBtnPressure'), panel: document.getElementById('panelPressure') },
-      { id: 'game', button: document.getElementById('tabBtnGame'), panel: document.getElementById('panelGame') },
-      { id: 'learning', button: document.getElementById('tabBtnLearning'), panel: document.getElementById('panelLearning') }
+      { id: 'learning', button: document.getElementById('tabBtnLearning'), panel: document.getElementById('panelLearning') },
+      { id: 'game', button: document.getElementById('tabBtnGame'), panel: document.getElementById('panelGame') }
     ];
 
     const chart = document.getElementById('chart');
@@ -749,15 +709,24 @@
     const btnLearningStop = document.getElementById('btnLearningStop');
     const connectionDot = document.getElementById('connectionDot');
     const connectionLabel = document.getElementById('connectionLabel');
-    const learningExerciseSelect = document.getElementById('learningExercise');
-    const learningInputs = Array.from(document.querySelectorAll('.learning-options input'));
+    const learnTilesView = document.getElementById('learnTilesView');
+    const learnLevelGrid = document.getElementById('learnLevelGrid');
+    const btnLearnBack = document.getElementById('btnLearnBack');
+    const btnLearnSettings = document.getElementById('btnLearnSettings');
+    const learnSettingsModal = document.getElementById('learnSettingsModal');
+    const btnCloseLearnSettings = document.getElementById('btnCloseLearnSettings');
+    const btnSaveLearnSettings = document.getElementById('btnSaveLearnSettings');
+    const btnResetLearnSettings = document.getElementById('btnResetLearnSettings');
+    const learnSettingsFeedback = document.getElementById('learnSettingsFeedback');
 
     let activeTab = 'pressure';
+    let activeLearnLevelId = null;
     let bleDevice = null;
     let pressureCharacteristic = null;
     let zeroCharacteristic = null;
     let isConnecting = false;
     let isPaused = false;
+    let pausedAtTime = null;
     let hist = [];
     let currentPressure = 0;
     let hasPressureReading = false;
@@ -791,7 +760,7 @@
     let pressureImpulseArmed = true;
     let gameDifficulty = GAME_DIFFICULTIES.normal;
     let gameDifficultyName = 'normal';
-    let gameCharacter = '🐟';
+    let gameCharacter = 'fish';
     let gameIntroRemaining = 0;
     let gameIntroDisplay = null;
 
@@ -819,7 +788,125 @@
       return { width, height };
     }
 
+    // ── Disegno: mare, cavo, personaggi ──
+    const SEA_BANDS = ['#1e7387', '#17627a', '#11506a', '#0c3f57'];
+    const CANVAS_FONT = "14px Barlow, system-ui, sans-serif";
+    const DISPLAY_FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
+    const LINE_COLOR = '#ff9a5c';
+    const TAG_COLOR = '#f2c230';
+    const INK = '#0b2f3c';
+
+    function drawSea(ctx, width, height) {
+      SEA_BANDS.forEach((color, i) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, Math.floor(height * i / 4), width, Math.ceil(height / 4) + 1);
+      });
+    }
+
+    function drawRope(ctx, x0, y0, x1, y1) {
+      ctx.save();
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+      ctx.strokeStyle = '#9db8bf';
+      ctx.setLineDash([2, 7]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawDot(ctx, x, y) {
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = LINE_COLOR;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+    }
+
+    function niceStep(raw) {
+      const magnitude = 10 ** Math.floor(Math.log10(raw));
+      const fraction = raw / magnitude;
+      return (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10) * magnitude;
+    }
+
+    // [colour, path], drawn in order. Characters face right, the diver faces down with the head near 0,0.
+    const ART = {
+      fish: [
+        ['#f2c230', 'M-24 0L-44 -15L-39 0L-44 15Z'],
+        ['#f2c230', 'M-6 -12C0 -26 12 -25 15 -11Z'],
+        ['#f26b21', 'M-28 0C-16 -21 14 -22 30 0C14 22 -16 21 -28 0Z'],
+        ['#ffffff', 'M8 -15C3 -5 3 5 8 15L12 14C8 5 8 -5 12 -14Z'],
+        [INK, 'M19 -7.500a3.500 3.500 0 1 0 .01 0Z']
+      ],
+      seal: [
+        ['#c9d6d8', 'M-34 2C-22 -12 2 -14 14 -12C20 -20 34 -18 35 -7C36 1 28 5 20 6C6 12 -14 12 -30 6L-43 13L-39 4L-45 -5Z'],
+        ['#93a9af', 'M4 6L-7 20L14 9Z'],
+        [INK, 'M26 -11.500a2.500 2.500 0 1 0 .01 0Z'],
+        [INK, 'M34 -9.500a2.800 2.800 0 1 0 .01 0Z']
+      ],
+      whale: [
+        ['#7fb4d2', 'M-28 -4C-20 -22 18 -24 32 -6C38 4 30 16 14 17C-8 18 -22 10 -30 4L-42 1L-50 -11L-39 -10L-34 -19Z'],
+        ['#e8f1f2', 'M34 1C33 11 25 17 13 17C1 17 -8 15 -13 12C4 12 22 9 34 1Z'],
+        ['#5b93b3', 'M2 8L-8 19L12 11Z'],
+        [INK, 'M23 -6.500a2.500 2.500 0 1 0 .01 0Z']
+      ],
+      mermaid: [
+        ['#c8501b', 'M24 -12C14 -17 2 -13 -14 -20C-13 -7 4 -3 16 0Z'],
+        ['#4fb39f', 'M-8 -5L-30 -4L-46 -14L-41 0L-46 13L-30 4L-8 7Z'],
+        ['#f0c6a4', 'M-10 -5C0 -7 8 -6 13 -4L13 5C4 7 -4 8 -10 7Z'],
+        ['#f2c230', 'M3 -6.500L10 -5.500L10 6L3 7Z'],
+        ['#f0c6a4', 'M9 0L35 8L34 12L7 5Z'],
+        ['#f0c6a4', 'M19 -12a7 7 0 1 0 .01 0Z'],
+        ['#c8501b', 'M12 -5C11 -14 22 -17 26 -8C21 -10 16 -9 12 -5Z'],
+        [INK, 'M22.500 -6.500a1.500 1.500 0 1 0 .01 0Z']
+      ],
+      merman: [
+        ['#5a93d6', 'M-8 -6L-30 -4L-46 -14L-41 0L-46 13L-30 4L-8 8Z'],
+        ['#dba77e', 'M-10 -6C0 -9 8 -8 13 -5L13 6C4 9 -4 9 -10 8Z'],
+        ['#dba77e', 'M8 0L35 8L34 13L6 6Z'],
+        ['#dba77e', 'M19 -13a7.500 7.500 0 1 0 .01 0Z'],
+        ['#5b3a21', 'M11 -5C10 -15 22 -18 27 -9C21 -11 16 -10 11 -5Z'],
+        ['#5b3a21', 'M14 -2C18 1 23 1 26 -3C27 4 22 8 17 4Z'],
+        [INK, 'M23 -8a1.500 1.500 0 1 0 .01 0Z']
+      ],
+      diver: [
+        ['#f26b21', 'M-3 -78L-13 -112L-4 -114L0 -80Z'],
+        ['#f26b21', 'M3 -78L13 -112L4 -114L0 -80Z'],
+        ['#f2c230', 'M-8 -44L-4 -80H0V-46Z'],
+        ['#f2c230', 'M8 -44L4 -80H0V-46Z'],
+        ['#f2c230', 'M-8 -46H8L12 -20C12 -15 9 -13 5 -12H-5C-9 -13 -12 -15 -12 -20Z'],
+        ['#f2c230', 'M-12 -21L-10 -13L-3 14H-1L-6 -14Z'],
+        ['#f2c230', 'M12 -21L10 -13L3 14H1L6 -14Z'],
+        ['#f0c6a4', 'M0 -13a7 7 0 1 0 .01 0Z'],
+        [INK, 'M-7 -8A7 7 0 0 1 7 -8Z']
+      ]
+    };
+    for (const name of Object.keys(ART)) {
+      ART[name] = ART[name].map(([color, path]) => ({ color, path: new Path2D(path) }));
+    }
+
+    function drawArt(ctx, name, x, y, { angle = 0, scale = 1 } = {}) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+      ctx.lineWidth = 1.5;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = INK;
+      for (const { color, path } of ART[name]) {
+        ctx.fillStyle = color;
+        ctx.fill(path);
+        ctx.stroke(path);
+      }
+      ctx.restore();
+    }
+
     function updateConnectionUI(state, label) {
+      document.getElementById('appHeader').dataset.state = state;
       connectionDot.className = 'status-dot' + (state ? ` ${state}` : '');
       connectionLabel.textContent = label;
     }
@@ -828,8 +915,9 @@
       const text = hasPressureReading ? `${currentPressure.toFixed(1)} hPa` : '--.- hPa';
       for (const id of ['gameLivePressure', 'learningLivePressure']) {
         const el = document.getElementById(id);
-        el.textContent = text;
-        el.classList.toggle('idle', !hasPressureReading);
+        const hidden = id === 'learningLivePressure' && isPressureHidden();
+        el.textContent = hidden ? 'nascosta' : text;
+        el.classList.toggle('idle', !hasPressureReading || hidden);
       }
     }
 
@@ -859,10 +947,15 @@
     }
 
     function getSelectedTimeframe() {
-      return Number(document.getElementById('timeframe').value);
+      return Number(document.querySelector('#timeframe [aria-pressed="true"]').dataset.ms);
     }
 
-    function getChartWindow(now = performance.now()) {
+    function getChartNow() {
+      // Frozen while paused or disconnected, so touching the chart never shifts it in time
+      return pausedAtTime ?? performance.now();
+    }
+
+    function getChartWindow(now = getChartNow()) {
       const selected = getSelectedTimeframe();
       if (chartView.isLive) {
         return { startTime: now - selected, endTime: now, duration: selected };
@@ -871,7 +964,7 @@
       return { startTime: chartView.startTime, endTime: chartView.startTime + duration, duration };
     }
 
-    function clampChartWindow(startTime, endTime, now = performance.now()) {
+    function clampChartWindow(startTime, endTime, now = getChartNow()) {
       let duration = Math.max(MIN_ZOOM_MS, Math.min(MAX_HISTORY_MS, endTime - startTime));
       let s = startTime;
       let e = s + duration;
@@ -895,23 +988,26 @@
       const zoomFactor = selected / windowInfo.duration;
 
       if (chartView.isLive) {
-        zoomBadge.textContent = 'Live';
+        zoomBadge.textContent = isPaused ? 'In pausa' : pausedAtTime === null ? 'Live' : 'Fermo';
       } else {
         const suffix = zoomFactor >= 1.05 ? ` (${zoomFactor.toFixed(1)}×)` : '';
-        zoomBadge.textContent = `${formatDurationShort(windowInfo.duration)}${suffix}`;
+        const prefix = isPaused ? 'In pausa, ' : '';
+        zoomBadge.textContent = `${prefix}${formatDurationShort(windowInfo.duration)}${suffix}`;
       }
 
       btnZoomIn.disabled = windowInfo.duration <= MIN_ZOOM_MS + 1;
       btnZoomOut.disabled = windowInfo.duration >= MAX_HISTORY_MS - 1;
-      btnZoomReset.classList.toggle('live-active', chartView.isLive);
-      btnZoomReset.textContent = chartView.isLive ? 'Live' : 'Torna live';
+      btnZoomReset.classList.toggle('live-active', chartView.isLive && !isPaused);
+      btnZoomReset.textContent = chartView.isLive
+        ? (isPaused ? 'In pausa' : 'Live')
+        : (isPaused ? 'Ripristina' : 'Torna live');
       btnPanMode.setAttribute('aria-pressed', String(chartView.touchMode === 'pan'));
       btnPanMode.disabled = !zoomedOrPanned && chartView.touchMode !== 'pan';
       chart.classList.toggle('pan-mode', chartView.touchMode === 'pan' && !pointerGesture?.isPanning);
     }
 
     function zoomChartAt(factor, anchorFraction = 0.5) {
-      const now = performance.now();
+      const now = getChartNow();
       const selected = getSelectedTimeframe();
       const current = getChartWindow(now);
       const frac = Math.max(0, Math.min(1, anchorFraction));
@@ -930,7 +1026,7 @@
     }
 
     function panChartByMs(deltaMs) {
-      const now = performance.now();
+      const now = getChartNow();
       const current = getChartWindow(now);
       const clamped = clampChartWindow(current.startTime + deltaMs, current.endTime + deltaMs, now);
       const selected = getSelectedTimeframe();
@@ -982,30 +1078,347 @@
       if (chartView.inspectTime === null && chartView.inspectX === null) return;
       chartView.inspectTime = null;
       chartView.inspectX = null;
-      inspectReadout.textContent = 'Passa o tocca il grafico per ispezionare';
+      inspectReadout.textContent = 'Tocca il grafico per leggere un punto';
       inspectReadout.classList.remove('active');
       draw();
     }
 
-    function initExercises() {
-      learningExerciseSelect.innerHTML = '';
-      for (const exercise of LEARNING_EXERCISES) {
-        const option = document.createElement('option');
-        option.value = exercise.id;
-        option.textContent = exercise.name;
-        learningExerciseSelect.appendChild(option);
+    function readStoredObject(key) {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key));
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch (_) {
+        return {};
       }
-      updateSelectedExerciseUI();
     }
 
-    function updateSelectedExerciseUI() {
-      const selectedId = learningExerciseSelect.value;
-      const active = LEARNING_EXERCISES.find(item => item.id === selectedId) || LEARNING_EXERCISES[0];
-      document.getElementById('exerciseDescription').textContent = active.description;
-      for (const exercise of LEARNING_EXERCISES) {
-        const el = document.getElementById(exercise.panelId);
-        if (el) el.hidden = exercise.id !== active.id;
+    function writeStoredObject(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (_) {
+        // Ignore storage errors in restricted contexts
       }
+    }
+
+    function getActiveLevel() {
+      return LEARN_LEVELS.find(level => level.id === activeLearnLevelId) || null;
+    }
+
+    // ── Calibration ──
+    function getComfortPressure() {
+      const value = readStoredObject(LEARN_CALIBRATION_STORAGE_KEY).comfort;
+      return Number.isFinite(value) && value >= COMFORT_RANGE_HPA[0] && value <= COMFORT_RANGE_HPA[1] ? value : null;
+    }
+
+    // ── Settings ──
+    function factoryConfig(level) {
+      const scale = (getComfortPressure() ?? REFERENCE_COMFORT_HPA) / REFERENCE_COMFORT_HPA;
+      const config = {};
+      for (const { key, kind } of level.fields) {
+        const base = LEVEL_NUMBERS[level.id][key];
+        if (scale !== 1 && kind === 'pressure') config[key] = Math.min(MAX_TARGET_HPA, Math.max(1, Math.round(base * scale)));
+        else if (scale !== 1 && kind === 'tolerance') config[key] = Math.max(2, Math.round(base * scale * 2) / 2);
+        else config[key] = base;
+      }
+      return config;
+    }
+
+    function validateLevelConfig(level, config) {
+      for (const { key, label, kind, min } of level.fields) {
+        const value = config[key];
+        if (!Number.isFinite(value)) return `${label}: inserisci un numero valido.`;
+        if (value < min) return `${label}: il minimo è ${min}.`;
+        if (kind === 'count' && (!Number.isInteger(value) || value > 100)) return `${label}: usa un numero intero fino a 100.`;
+        if (kind === 'pressure' && value > MAX_TARGET_HPA) return `${label}: il massimo è ${MAX_TARGET_HPA} hPa.`;
+      }
+      const error = level.check ? level.check(config) : '';
+      if (error) return error;
+      const { duration } = level.build(config);
+      return Number.isFinite(duration) && duration > 0 && duration <= 600
+        ? '' : 'La durata totale non può superare 600 secondi.';
+    }
+
+    function getLevelConfig(level) {
+      const factory = factoryConfig(level);
+      const saved = readStoredObject(LEARN_SETTINGS_STORAGE_KEY)[level.id];
+      if (!saved || typeof saved !== 'object') return factory;
+      const config = {};
+      for (const { key } of level.fields) config[key] = saved[key] ?? factory[key];
+      return validateLevelConfig(level, config) ? factory : config;
+    }
+
+    // ── Results: a best belongs to the exact settings it was achieved with ──
+    function getLevelBest(level) {
+      const all = readStoredObject(LEARN_RESULTS_STORAGE_KEY)[level.id];
+      return (all && all[JSON.stringify(getLevelConfig(level))]) || null;
+    }
+
+    function saveLevelResult(level, config, score) {
+      if (score.percentage <= 0) return false;
+      const all = readStoredObject(LEARN_RESULTS_STORAGE_KEY);
+      const key = JSON.stringify(config);
+      const levelResults = all[level.id] || {};
+      const previous = levelResults[key];
+      if (previous && previous.percentage >= score.percentage) return false;
+      levelResults[key] = { percentage: score.percentage, short: score.short || `${score.percentage}%` };
+      all[level.id] = levelResults;
+      writeStoredObject(LEARN_RESULTS_STORAGE_KEY, all);
+      return true;
+    }
+
+    function isLevelUnlocked(level) {
+      if (UNLOCK_PERCENT <= 0 || level.number === 1) return true;
+      const previous = LEARN_LEVELS[level.number - 2];
+      const results = Object.values(readStoredObject(LEARN_RESULTS_STORAGE_KEY)[previous.id] || {});
+      return results.some(result => result.percentage >= UNLOCK_PERCENT);
+    }
+
+    // ── Tiles and level view ──
+    function renderLearnTiles() {
+      learnLevelGrid.innerHTML = '';
+      for (const level of LEARN_LEVELS) {
+        const unlocked = isLevelUnlocked(level);
+        const best = getLevelBest(level);
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = `level-row${best ? ' done' : ''}`;
+        row.dataset.level = level.id;
+        row.disabled = !unlocked;
+        const add = (className, text) => {
+          const el = document.createElement('span');
+          el.className = className;
+          el.textContent = text;
+          row.appendChild(el);
+        };
+        add('level-name', `${level.number}. ${level.title}`);
+        add('level-hint', unlocked ? level.hint : `Serve il ${UNLOCK_PERCENT}% nel livello ${level.number - 1}`);
+        if (best) add('level-score', best.short);
+        if (unlocked) row.addEventListener('click', () => openLearnLevel(level.id));
+        learnLevelGrid.appendChild(row);
+      }
+      const comfort = getComfortPressure();
+      document.getElementById('calibrationLabel').textContent = comfort
+        ? `Pressione comoda: ${comfort} hPa` : 'Obiettivi standard, non calibrati';
+    }
+
+    function updateLevelBestLine() {
+      const level = getActiveLevel();
+      if (!level) return;
+      const best = getLevelBest(level);
+      document.getElementById('levelBest').textContent = best
+        ? `Record con queste impostazioni: ${best.short}`
+        : 'Nessun record con queste impostazioni';
+    }
+
+    function openLearnLevel(levelId) {
+      const level = LEARN_LEVELS.find(item => item.id === levelId);
+      if (!level || !isLevelUnlocked(level)) return;
+      activeLearnLevelId = level.id;
+      lastCompletedSamples = [];
+      learnTilesView.hidden = true;
+      window.scrollTo(0, 0);
+      document.getElementById('levelView').hidden = false;
+      document.getElementById('levelTitle').textContent = level.title;
+      document.getElementById('exerciseDescription').textContent = level.subtitle;
+      setLearningStatus('Premi Inizia quando sei pronto.');
+      btnLearnSettings.setAttribute('aria-label', `Impostazioni ${level.title}`);
+      updateLevelBestLine();
+      if (activeTab === 'learning') drawLearning();
+    }
+
+    function closeLearnLevel() {
+      if (learningRunning) stopLearning();
+      closeLearnSettingsModal();
+      activeLearnLevelId = null;
+      document.getElementById('levelView').hidden = true;
+      learnTilesView.hidden = false;
+      renderLearnTiles();
+      window.scrollTo(0, 0);
+    }
+
+    // ── Settings dialog: inputs are a draft until saved ──
+    function setSettingsFeedback(message, kind = '') {
+      learnSettingsFeedback.textContent = message;
+      learnSettingsFeedback.className = 'settings-feedback' + (kind ? ` ${kind}` : '');
+    }
+
+    function renderSettingsFields(level, config) {
+      const container = document.getElementById('learnSettingsFields');
+      container.innerHTML = '';
+      for (const { key, label, min, step } of level.fields) {
+        const wrapper = document.createElement('label');
+        wrapper.textContent = label;
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.inputMode = 'decimal';
+        input.min = min;
+        input.step = step;
+        input.dataset.key = key;
+        input.value = String(config[key]);
+        input.addEventListener('input', () => {
+          const error = validateLevelConfig(level, readSettingsDraft(level));
+          setSettingsFeedback(error, error ? 'error' : '');
+        });
+        wrapper.appendChild(input);
+        container.appendChild(wrapper);
+      }
+    }
+
+    function readSettingsDraft(level) {
+      const config = {};
+      for (const { key } of level.fields) {
+        const raw = document.querySelector(`#learnSettingsFields [data-key="${key}"]`).value;
+        config[key] = raw.trim() === '' ? NaN : Number(raw);
+      }
+      return config;
+    }
+
+    function openLearnSettingsModal() {
+      const level = getActiveLevel();
+      if (learningRunning || !level) return;
+      document.getElementById('learnSettingsTitle').textContent = `Impostazioni: ${level.title}`;
+      renderSettingsFields(level, getLevelConfig(level));
+      setSettingsFeedback('');
+      learnSettingsModal.hidden = false;
+      document.querySelector('#learnSettingsFields input').focus();
+    }
+
+    function closeLearnSettingsModal() {
+      if (learnSettingsModal.hidden) return;
+      learnSettingsModal.hidden = true;
+      btnLearnSettings.focus();
+    }
+
+    function onLevelSettingsChanged() {
+      lastCompletedSamples = [];
+      updateLevelBestLine();
+      drawLearning();
+    }
+
+    function saveLearnSettingsFromModal() {
+      const level = getActiveLevel();
+      const config = readSettingsDraft(level);
+      const error = validateLevelConfig(level, config);
+      if (error) {
+        setSettingsFeedback(error, 'error');
+        return;
+      }
+      const all = readStoredObject(LEARN_SETTINGS_STORAGE_KEY);
+      // Unchanged factory values stay linked to the calibration instead of being pinned
+      if (JSON.stringify(config) === JSON.stringify(factoryConfig(level))) delete all[level.id];
+      else all[level.id] = config;
+      writeStoredObject(LEARN_SETTINGS_STORAGE_KEY, all);
+      onLevelSettingsChanged();
+      setLearningStatus('Impostazioni salvate. Premi Inizia per avviare.');
+      closeLearnSettingsModal();
+    }
+
+    function resetLearnSettingsToFactory() {
+      const level = getActiveLevel();
+      const all = readStoredObject(LEARN_SETTINGS_STORAGE_KEY);
+      delete all[level.id];
+      writeStoredObject(LEARN_SETTINGS_STORAGE_KEY, all);
+      renderSettingsFields(level, factoryConfig(level));
+      setSettingsFeedback('Impostazioni di fabbrica ripristinate.', 'ok');
+      onLevelSettingsChanged();
+    }
+
+    // ── Calibration dialog ──
+    const calibrationModal = document.getElementById('calibrationModal');
+    const calibrationInput = document.getElementById('calibrationInput');
+    const btnCalibrationMeasure = document.getElementById('btnCalibrationMeasure');
+    const CALIBRATION_SECONDS = 10;
+    let calibrationSamples = null;
+    let calibrationTimer = 0;
+
+    function setCalibrationFeedback(message, kind = '') {
+      const el = document.getElementById('calibrationFeedback');
+      el.textContent = message;
+      el.className = 'settings-feedback' + (kind ? ` ${kind}` : '');
+    }
+
+    function openCalibration() {
+      calibrationInput.value = getComfortPressure() ?? '';
+      setCalibrationFeedback('');
+      calibrationModal.hidden = false;
+      btnCalibrationMeasure.focus();
+    }
+
+    function stopCalibrationMeasure() {
+      clearInterval(calibrationTimer);
+      calibrationSamples = null;
+      btnCalibrationMeasure.disabled = false;
+      btnCalibrationMeasure.textContent = `Misura (${CALIBRATION_SECONDS} s)`;
+    }
+
+    function closeCalibration() {
+      if (calibrationModal.hidden) return;
+      stopCalibrationMeasure();
+      calibrationModal.hidden = true;
+      document.getElementById('btnCalibrate').focus();
+    }
+
+    function startCalibrationMeasure() {
+      if (!pressureCharacteristic || isPaused) {
+        setCalibrationFeedback(isPaused ? 'Il flusso è in pausa: premi Riprendi nella scheda Plot.'
+          : 'Connetti il manometro, oppure scrivi il valore a mano.', 'error');
+        return;
+      }
+      calibrationSamples = [];
+      let remaining = CALIBRATION_SECONDS;
+      btnCalibrationMeasure.disabled = true;
+      btnCalibrationMeasure.textContent = `${remaining} s`;
+      setCalibrationFeedback('Fai 3 compensazioni comode, rilasciando ogni volta.');
+      calibrationTimer = setInterval(() => {
+        btnCalibrationMeasure.textContent = `${--remaining} s`;
+        if (remaining > 0) return;
+        const comfort = medianPulsePeak(calibrationSamples);
+        stopCalibrationMeasure();
+        if (comfort === null) {
+          setCalibrationFeedback('Non ho rilevato compensazioni. Riprova.', 'error');
+          return;
+        }
+        const [low, high] = COMFORT_RANGE_HPA;
+        const clamped = Math.round(Math.max(low, Math.min(high, comfort)));
+        calibrationInput.value = clamped;
+        setCalibrationFeedback(clamped === Math.round(comfort)
+          ? `Misurati ${clamped} hPa. Premi Salva per usarli.`
+          : `Misurati ${Math.round(comfort)} hPa: uso ${clamped}, il limite consentito.`, 'ok');
+      }, 1000);
+    }
+
+    function medianPulsePeak(values) {
+      const top = values.reduce((max, value) => Math.max(max, value), 0);
+      if (top < 8) return null;
+      const peaks = [];
+      let peak = 0;
+      for (const value of values) {
+        if (value >= top * 0.4) peak = Math.max(peak, value);
+        else if (value < top * 0.25 && peak) { peaks.push(peak); peak = 0; }
+      }
+      if (peak) peaks.push(peak);
+      peaks.sort((a, b) => a - b);
+      const mid = peaks.length >> 1;
+      return peaks.length % 2 ? peaks[mid] : (peaks[mid - 1] + peaks[mid]) / 2;
+    }
+
+    function saveCalibration() {
+      const value = calibrationInput.value.trim() === '' ? NaN : Number(calibrationInput.value);
+      const [low, high] = COMFORT_RANGE_HPA;
+      if (!Number.isFinite(value) || value < low || value > high) {
+        setCalibrationFeedback(`Inserisci un valore tra ${low} e ${high} hPa.`, 'error');
+        return;
+      }
+      writeStoredObject(LEARN_CALIBRATION_STORAGE_KEY, { comfort: value });
+      renderLearnTiles();
+      closeCalibration();
+    }
+
+    function removeCalibration() {
+      writeStoredObject(LEARN_CALIBRATION_STORAGE_KEY, {});
+      calibrationInput.value = '';
+      renderLearnTiles();
+      setCalibrationFeedback('Calibrazione rimossa: obiettivi standard.', 'ok');
     }
 
     function setTab(tabId, { focusButton = false } = {}) {
@@ -1018,7 +1431,9 @@
           stopLearning('Esercizio interrotto cambiando scheda. Premi Inizia per ripartire.');
         }
       }
+      if (activeTab !== tabId) window.scrollTo(0, 0);
       activeTab = tabId;
+      if (tabId !== 'game') setGameFullscreen(false);
       for (const tab of TABS) {
         const selected = tab.id === tabId;
         tab.button.setAttribute('aria-selected', String(selected));
@@ -1033,7 +1448,7 @@
       }
       if (tabId === 'pressure') draw();
       else if (tabId === 'game') drawGame();
-      else if (tabId === 'learning') drawLearning();
+      else if (tabId === 'learning' && activeLearnLevelId) drawLearning();
     }
 
     function handleTabKeydown(event, index) {
@@ -1143,6 +1558,7 @@
         pressureCharacteristic = nextPressureChar;
         zeroCharacteristic = nextZeroChar;
         isPaused = false;
+        pausedAtTime = null;
 
         btnConnect.textContent = 'Disconnetti';
         btnConnect.className = 'danger';
@@ -1153,7 +1569,7 @@
         btnZero.disabled = false;
 
         const deviceLabel = bleDevice.name || 'ManometroBLE';
-        updateConnectionUI('connected', deviceLabel);
+        updateConnectionUI('connected', `${deviceLabel} connesso`);
         setStatus(`Connesso a ${deviceLabel}`);
       } catch (error) {
         console.error(error);
@@ -1183,6 +1599,7 @@
       pressureCharacteristic = null;
       zeroCharacteristic = null;
       isPaused = false;
+      pausedAtTime = hist.length ? (pausedAtTime ?? performance.now()) : null;
       hasPressureReading = false;
       currentPressure = 0;
       pressureImpulseArmed = true;
@@ -1212,6 +1629,7 @@
     function togglePause() {
       isPaused = !isPaused;
       if (isPaused) {
+        pausedAtTime = performance.now();
         btnPause.textContent = 'Riprendi';
         btnPause.className = 'paused';
         setStatus('Flusso in pausa (dati congelati)');
@@ -1219,10 +1637,13 @@
           stopLearning('Esercizio interrotto: flusso dati in pausa.');
         }
       } else {
+        pausedAtTime = null;
         btnPause.textContent = 'Pausa';
         btnPause.className = 'warning';
         setStatus('Flusso in esecuzione');
       }
+      if (activeTab === 'pressure') draw();
+      else updateChartControlsUI();
     }
 
     function pruneHistory(now) {
@@ -1267,7 +1688,11 @@
         const sampleTime = (now - activeLearningRun.startedAt) / 1000;
         activeLearningRun.samples.push({ time: sampleTime, value: hPa });
         activeLearningRun.receivedLiveSample = true;
+        if (hPa >= SAFETY_STOP_HPA) {
+          stopLearning(`Interrotto: hai superato ${SAFETY_STOP_HPA} hPa. Riparti con meno forza e fermati se senti dolore.`);
+        }
       }
+      if (calibrationSamples) calibrationSamples.push(hPa);
 
       if (activeTab === 'pressure') {
         draw();
@@ -1276,7 +1701,7 @@
         if (height > 0) {
           gameFishY = pressureToY(currentPressure, height);
           document.getElementById('gameStatus').textContent =
-            `Pressione: ${currentPressure.toFixed(1)} hPa. Mantienila per controllare l’altezza.`;
+            'Mantieni la pressione per controllare l’altezza.';
           drawGame();
         }
       }
@@ -1297,42 +1722,6 @@
 
     function learningDuration(config, peaks) {
       return (peaks.length - 1) * config.interval + config.rise + config.hold + config.fall;
-    }
-
-    function getLearningConfig() {
-      const read = id => Number(document.getElementById(id).value);
-      const config = {
-        start: read('learningStart'),
-        increment: read('learningIncrement'),
-        maximum: read('learningMaximum'),
-        interval: read('learningInterval'),
-        rise: read('learningRise'),
-        hold: read('learningHold'),
-        fall: read('learningFall')
-      };
-      if (Object.values(config).some(number => !Number.isFinite(number))) {
-        return { error: 'Inserisci valori numerici validi per la curva.' };
-      }
-      if (config.start < 0 || config.increment <= 0 || config.maximum < config.start ||
-          config.interval <= 0 || config.rise <= 0 || config.hold < 0 || config.fall <= 0) {
-        return { error: 'I picchi devono essere non negativi, l’incremento positivo e il massimo ≥ del primo picco.' };
-      }
-      if (config.rise + config.hold + config.fall > config.interval + EPS) {
-        return { error: 'Salita, mantenimento e discesa devono rientrare nell’intervallo tra i picchi.' };
-      }
-      const estimatedCount = Math.floor((config.maximum - config.start) / config.increment + EPS) + 1;
-      if (estimatedCount > 100) {
-        return { error: 'La curva può contenere al massimo 100 picchi.' };
-      }
-      const peaks = buildLearningPeaks(config);
-      if (peaks.length > 100) {
-        return { error: 'La curva può contenere al massimo 100 picchi.' };
-      }
-      const duration = learningDuration(config, peaks);
-      if (!Number.isFinite(duration) || duration <= 0 || duration > 600) {
-        return { error: 'La durata totale della curva deve essere compresa tra 0 e 600 secondi.' };
-      }
-      return { config, peaks, duration };
     }
 
     function learningTargetAt(time, config, peaks) {
@@ -1357,82 +1746,412 @@
       return 'Recupero';
     }
 
-    function setLearningControlsDisabled(disabled) {
-      learningExerciseSelect.disabled = disabled;
-      for (const input of learningInputs) input.disabled = disabled;
-      btnLearningStart.disabled = disabled;
-      btnLearningStop.disabled = !disabled;
+    // ── Level runs ──
+    // Each build* returns: duration, maxTarget, phase(t), score(samples) and, optionally,
+    // target(t) (curve), zones (bands/cues), hiddenFrom (blind part), isOver(samples, t),
+    // and for the dive depthAt(t), timeAt(depth), maxDepth and bottomTime.
+    function checkCurveConfig(config) {
+      if (config.maximum < config.start) return 'Il picco massimo deve essere ≥ del primo picco.';
+      if (config.rise + config.hold + config.fall > config.interval + EPS) {
+        return 'Salita, mantenimento e discesa devono rientrare nell’intervallo tra i picchi.';
+      }
+      return (config.maximum - config.start) / config.increment > 99 ? 'La curva può contenere al massimo 100 picchi.' : '';
+    }
+
+    function pressureAt(samples, time) {
+      if (!samples.length) return 0;
+      let lo = 0;
+      let hi = samples.length - 1;
+      if (time <= samples[0].time) return samples[0].value;
+      if (time >= samples[hi].time) return samples[hi].value;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (samples[mid].time <= time) lo = mid;
+        else hi = mid;
+      }
+      const a = samples[lo];
+      const b = samples[hi];
+      return b.time === a.time ? b.value : a.value + (b.value - a.value) * (time - a.time) / (b.time - a.time);
+    }
+
+    // Evenly spaced readings, so results don't depend on the sensor's sample rate
+    function readings(samples, from, to, step = 0.02) {
+      const count = Math.max(1, Math.round((to - from) / step));
+      return Array.from({ length: count + 1 }, (_, i) => {
+        const time = from + (to - from) * i / count;
+        return { time, value: pressureAt(samples, time) };
+      });
+    }
+
+    function percentInBand(samples, zone) {
+      const points = readings(samples, zone.from, zone.to);
+      return 100 * points.filter(p => p.value >= zone.low && p.value <= zone.high).length / points.length;
+    }
+
+    function average(values) {
+      return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+    }
+
+    function toPercentage(value) {
+      return Math.round(Math.max(0, Math.min(100, value)));
+    }
+
+    function secondsLeft(until, time) {
+      return `${Math.max(0, Math.ceil(until - time))} s`;
+    }
+
+    function buildEqCheckRun(config) {
+      const peaks = buildLearningPeaks(config);
+      const duration = learningDuration(config, peaks);
+      return {
+        duration,
+        maxTarget: config.maximum,
+        target: time => learningTargetAt(time, config, peaks),
+        phase: time => `${learningPhaseAt(time, config, peaks)} · Obiettivo ${learningTargetAt(time, config, peaks).toFixed(1)} hPa`,
+        score: samples => {
+          const { percentage, meanError } = calculateLearningScore(samples, config, peaks, duration);
+          return { percentage, detail: `Errore medio ${meanError.toFixed(1)} hPa.` };
+        }
+      };
+    }
+
+    function buildBlindRun(config) {
+      const peaks = buildLearningPeaks(config);
+      const lap = learningDuration(config, peaks);
+      const first = LEAD_IN_S;
+      const second = first + lap + config.rest;
+      const lapScore = (samples, from) => calculateLearningScore(
+        readings(samples, from, from + lap).map(p => ({ time: p.time - from, value: p.value })), config, peaks, lap);
+      const target = time => {
+        for (const from of [first, second]) {
+          if (time >= from && time <= from + lap) return learningTargetAt(time - from, config, peaks);
+        }
+        return 0;
+      };
+      return {
+        duration: second + lap,
+        maxTarget: config.maximum,
+        hiddenFrom: first + lap,
+        target,
+        phase: time => {
+          if (time < first) return `Preparati · ${secondsLeft(first, time)}`;
+          if (time < first + lap) return `Giro 1, guarda la linea · ${learningPhaseAt(time - first, config, peaks)}`;
+          if (time < second) return `Ora alla cieca · si parte tra ${secondsLeft(second, time)}`;
+          return `Alla cieca · ${learningPhaseAt(time - second, config, peaks)}`;
+        },
+        score: samples => {
+          const seen = lapScore(samples, first);
+          const blind = lapScore(samples, second);
+          return { percentage: blind.percentage, detail: `Con la linea visibile: ${seen.percentage}%.` };
+        }
+      };
+    }
+
+    // Rest → settle (not scored) → hold (scored), repeated
+    function buildSteadyZones(steps, { rest, settle }) {
+      const zones = [];
+      let time = 0;
+      for (const { target, tolerance, hold } of steps) {
+        const band = { target, low: target - tolerance, high: target + tolerance };
+        const from = time + rest;
+        zones.push({ ...band, from, to: from + settle, settle: true });
+        zones.push({ ...band, from: from + settle, to: from + settle + hold });
+        time = from + settle + hold;
+      }
+      return zones;
+    }
+
+    function steadyPhase(zones, time) {
+      const zone = zones.find(item => time < item.to);
+      if (!zone) return 'Fine';
+      if (time < zone.from) return `Rilascia · prossimo ${zone.target} hPa tra ${secondsLeft(zone.from, time)}`;
+      return zone.settle ? `Sali a ${zone.target} hPa` : `Mantieni ${zone.target} hPa · ${secondsLeft(zone.to, time)}`;
+    }
+
+    function buildHoldRun(config) {
+      const middle = (config.firstTolerance + config.lastTolerance) / 2;
+      const zones = buildSteadyZones([
+        { target: config.target, tolerance: config.firstTolerance, hold: config.hold1 },
+        { target: config.target, tolerance: middle, hold: config.hold2 },
+        { target: config.target, tolerance: config.lastTolerance, hold: config.hold3 }
+      ], config);
+      const scored = zones.filter(zone => !zone.settle);
+      return {
+        duration: zones[zones.length - 1].to,
+        maxTarget: Math.max(...zones.map(zone => zone.high)),
+        zones,
+        phase: time => steadyPhase(zones, time),
+        score: samples => {
+          const each = scored.map(zone => percentInBand(samples, zone));
+          const total = scored.reduce((sum, zone) => sum + zone.to - zone.from, 0);
+          const weighted = scored.reduce((sum, zone, i) => sum + each[i] * (zone.to - zone.from), 0) / total;
+          return { percentage: toPercentage(weighted), detail: `Tempo in fascia: ${each.map(v => `${Math.round(v)}%`).join(', ')}.` };
+        }
+      };
+    }
+
+    function buildEffortRun(config) {
+      const zones = buildSteadyZones(Array.from({ length: config.count }, (_, i) => ({
+        target: roundFloat(Math.round((config.low + (config.high - config.low) * (config.count > 1 ? i / (config.count - 1) : 0)) * 2) / 2),
+        tolerance: config.tolerance,
+        hold: config.hold
+      })), config);
+      const scored = zones.filter(zone => !zone.settle);
+      return {
+        duration: zones[zones.length - 1].to,
+        maxTarget: config.high + config.tolerance,
+        zones,
+        phase: time => steadyPhase(zones, time),
+        score: samples => {
+          let worst = 0;
+          const each = scored.map(zone => {
+            const over = Math.max(0, ...readings(samples, zone.from - config.settle, zone.to).map(p => p.value - zone.high));
+            worst = Math.max(worst, over);
+            return Math.max(0, percentInBand(samples, zone) - over * config.penalty);
+          });
+          return {
+            percentage: toPercentage(average(each)),
+            detail: worst > 0.05 ? `Eccesso massimo: ${worst.toFixed(1)} hPa oltre la fascia.` : 'Nessun eccesso.'
+          };
+        }
+      };
+    }
+
+    function buildPulsesRun(config) {
+      const beats = [LEAD_IN_S];
+      for (let i = 0; i < config.count - 1; i++) {
+        const progress = config.count > 2 ? i / (config.count - 2) : 0;
+        beats.push(beats[i] + config.firstInterval + (config.lastInterval - config.firstInterval) * progress);
+      }
+      const duration = beats[beats.length - 1] + 1;
+      // 1 inside the tolerance, fading to 0 at three times the tolerance
+      const closeness = (error, tolerance) => Math.max(0, Math.min(1, (3 * tolerance - Math.abs(error)) / (2 * tolerance)));
+      return {
+        duration,
+        maxTarget: config.target + config.tolerance,
+        zones: beats.map(beat => ({
+          from: beat - config.timing, to: beat + config.timing,
+          low: config.target - config.tolerance, high: config.target + config.tolerance, cue: true
+        })),
+        phase: time => {
+          const next = beats.findIndex(beat => time <= beat + config.timing);
+          if (next < 0) return 'Rilascia';
+          return `${time >= beats[next] - config.timing ? 'Ora' : 'Rilascia'} · Impulso ${next + 1} di ${beats.length} a ${config.target} hPa`;
+        },
+        score: samples => {
+          let missed = 0;
+          const parts = { accuracy: [], timing: [], release: [] };
+          beats.forEach((beat, i) => {
+            const from = i ? (beats[i - 1] + beat) / 2 : Math.max(0, beat - 1);
+            const to = i < beats.length - 1 ? (beat + beats[i + 1]) / 2 : duration;
+            const points = readings(samples, from, to);
+            const peak = points.reduce((best, p) => p.value > best.value ? p : best);
+            const hit = peak.value >= Math.max(config.release, config.target / 2);
+            if (!hit) missed++;
+            const reached = points.find(p => p.value >= peak.value * 0.9);
+            parts.accuracy.push(hit ? closeness(peak.value - config.target, config.tolerance) : 0);
+            parts.timing.push(hit ? closeness(reached.time - beat, config.timing) : 0);
+            parts.release.push(hit && points.some(p => p.time > peak.time && p.value <= config.release) ? 1 : 0);
+          });
+          const percent = Object.fromEntries(Object.entries(parts).map(([key, values]) => [key, 100 * average(values)]));
+          const total = Object.entries(PULSE_WEIGHTS).reduce((sum, [key, weight]) => sum + percent[key] * weight, 0);
+          return {
+            percentage: toPercentage(total),
+            detail: `Precisione ${Math.round(percent.accuracy)}%, tempo ${Math.round(percent.timing)}%, ` +
+              `rilascio ${Math.round(percent.release)}%${missed ? `, mancati ${missed}` : ''}.`
+          };
+        }
+      };
+    }
+
+    function buildMouthfillRun(config) {
+      const end = config.settle + config.duration;
+      const low = config.target - config.tolerance;
+      // Start of the first drop that lasts longer than the allowed time, or null
+      const firstDrop = (samples, until) => {
+        if (until <= config.settle) return null;
+        let start = null;
+        for (const point of readings(samples, config.settle, until)) {
+          if (point.value >= low) start = null;
+          else if (start === null) start = point.time;
+          if (start !== null && point.time - start > config.grace) return start;
+        }
+        return null;
+      };
+      const band = { target: config.target, low, high: config.target + config.tolerance };
+      return {
+        duration: end,
+        maxTarget: band.high,
+        zones: [{ ...band, from: 0, to: config.settle, settle: true }, { ...band, from: config.settle, to: end }],
+        phase: time => time < config.settle
+          ? `Carica e sali a ${config.target} hPa · ${secondsLeft(config.settle, time)}`
+          : `Mantieni ${config.target} hPa · ${(time - config.settle).toFixed(0)} s di ${config.duration} s`,
+        isOver: (samples, time) => firstDrop(samples, time) !== null,
+        score: samples => {
+          const drop = firstDrop(samples, end);
+          const held = (drop ?? end) - config.settle;
+          return {
+            percentage: Math.floor(100 * held / config.duration),
+            short: `${held.toFixed(1)} s`,
+            detail: drop === null ? `Tenuta completa: ${config.duration} s senza cali.` : `Primo calo dopo ${held.toFixed(1)} s.`
+          };
+        }
+      };
+    }
+
+    // A fixed relative rise in ambient pressure needs more depth the deeper you are
+    function diveCues(config) {
+      const cues = [];
+      let depth = 0;
+      while (cues.length < 200) {
+        depth = (10 + depth) * (1 + config.ratio / 100) - 10;
+        if (depth > config.depth) break;
+        cues.push({ depth, time: LEAD_IN_S + depth / config.speed });
+      }
+      return cues;
+    }
+
+    function checkDiveConfig(config) {
+      if (config.release >= config.pressure) return 'Il rilascio deve essere più basso della pressione minima.';
+      const cues = diveCues(config);
+      if (!cues.length) return 'Profondità troppo bassa: nessuna compensazione da fare.';
+      return cues.length > 1 && cues[1].time - cues[0].time < 2 * config.timing
+        ? 'La tolleranza sul tempo è troppo ampia per segnali così ravvicinati.' : '';
+    }
+
+    function buildDiveRun(config) {
+      const cues = diveCues(config);
+      const bottom = LEAD_IN_S + config.depth / config.speed;
+      const duration = bottom + 1.5;
+      const depthAt = time => Math.max(0, Math.min(config.depth, (time - LEAD_IN_S) * config.speed));
+      return {
+        duration,
+        maxTarget: config.pressure * 1.4,
+        maxDepth: config.depth,
+        bottomTime: bottom,
+        timeAt: depth => LEAD_IN_S + depth / config.speed,
+        depthAt,
+        zones: cues.map(cue => ({ from: cue.time - config.timing, to: cue.time + config.timing, low: config.pressure, high: Infinity, cue: true })),
+        phase: time => {
+          if (time < LEAD_IN_S - config.timing) return `Preparati · ${secondsLeft(LEAD_IN_S, time)}`;
+          const now = cues.some(cue => Math.abs(time - cue.time) <= config.timing);
+          const next = Math.min(cues.length, cues.filter(cue => cue.time + config.timing < time).length + 1);
+          return `${now ? 'Compensa ora' : 'Rilascia'} · ${depthAt(time).toFixed(0)} m, segnale ${next} di ${cues.length}`;
+        },
+        score: samples => {
+          const pulses = [];
+          let armed = true;
+          for (const point of readings(samples, 0, duration)) {
+            if (armed && point.value >= config.pressure) { pulses.push(point.time); armed = false; }
+            else if (point.value <= config.release) armed = true;
+          }
+          let onTime = 0;
+          let late = 0;
+          cues.forEach((cue, i) => {
+            const nextStart = i < cues.length - 1 ? cues[i + 1].time - config.timing : duration;
+            const pulse = pulses.find(time => time >= cue.time - config.timing && time < nextStart);
+            if (pulse === undefined) return;
+            if (pulse <= cue.time + config.timing) onTime++;
+            else late++;
+          });
+          return {
+            percentage: toPercentage(100 * (onTime + late / 2) / cues.length),
+            detail: `In tempo ${onTime} su ${cues.length}, in ritardo ${late}, mancate ${cues.length - onTime - late}.`
+          };
+        }
+      };
+    }
+
+    function isPressureHidden() {
+      return Boolean(activeLearningRun && activeLearningRun.model.hiddenFrom !== undefined &&
+        (performance.now() - activeLearningRun.startedAt) / 1000 >= activeLearningRun.model.hiddenFrom);
+    }
+
+    // 'Headline · detail'; a message without a separator is plain text
+    function setLearningStatus(text) {
+      const split = text.indexOf(' · ');
+      const status = document.getElementById('learningStatus');
+      const headline = document.createElement('strong');
+      headline.textContent = split < 0 ? '' : text.slice(0, split);
+      status.replaceChildren(...(split < 0 ? [] : [headline]), split < 0 ? text : text.charAt(split + 3).toUpperCase() + text.slice(split + 4));
+    }
+
+    function setLearningControlsDisabled(running) {
+      const hadFocus = [btnLearningStart, btnLearningStop].includes(document.activeElement);
+      btnLearnSettings.disabled = running;
+      btnLearningStart.hidden = running;
+      btnLearningStop.hidden = !running;
+      if (hadFocus) (running ? btnLearningStop : btnLearningStart).focus();
     }
 
     function startLearning() {
-      const result = getLearningConfig();
-      if (result.error) {
-        document.getElementById('learningStatus').textContent = result.error;
+      const level = getActiveLevel();
+      if (!level || learningRunning) return;
+      if (isPaused) {
+        setLearningStatus('Il flusso è in pausa: premi Riprendi nella scheda Plot.');
         return;
       }
       if (learningFrameRequest) cancelAnimationFrame(learningFrameRequest);
-
-      const startedAt = performance.now();
+      const config = getLevelConfig(level);
       activeLearningRun = {
-        config: { ...result.config },
-        peaks: [...result.peaks],
-        duration: result.duration,
-        startedAt,
-        samples: hasPressureReading && !isPaused ? [{ time: 0, value: currentPressure }] : [],
+        level,
+        config,
+        model: level.build(config),
+        startedAt: performance.now(),
+        samples: hasPressureReading ? [{ time: 0, value: currentPressure }] : [],
         receivedLiveSample: false
       };
       lastCompletedSamples = [];
       learningRunning = true;
       setLearningControlsDisabled(true);
-      updateLearningStatus(0, activeLearningRun.config, activeLearningRun.peaks);
-      drawLearning();
-      learningFrameRequest = requestAnimationFrame(updateLearning);
+      updateLearning();
     }
 
-    function stopLearning(message = 'Esercizio interrotto. Premi Inizia per ripartire.') {
+    function finishLearningRun() {
       learningRunning = false;
       if (learningFrameRequest) cancelAnimationFrame(learningFrameRequest);
       learningFrameRequest = 0;
-      if (activeLearningRun) {
-        lastCompletedSamples = activeLearningRun.samples.slice();
-        activeLearningRun = null;
-      }
+      const run = activeLearningRun;
+      activeLearningRun = null;
+      if (run) lastCompletedSamples = run.samples.slice();
       setLearningControlsDisabled(false);
-      document.getElementById('learningStatus').textContent = message;
+      updateLivePressureBadges();
+      return run;
+    }
+
+    function stopLearning(message = 'Esercizio interrotto. Premi Inizia per ripartire.') {
+      finishLearningRun();
+      setLearningStatus(message);
       if (activeTab === 'learning') drawLearning();
+    }
+
+    function completeLearning(elapsed) {
+      if (activeLearningRun.receivedLiveSample) {
+        activeLearningRun.samples.push({ time: Math.min(elapsed, activeLearningRun.model.duration), value: currentPressure });
+      }
+      const run = finishLearningRun();
+      if (run.receivedLiveSample) {
+        const score = run.model.score(run.samples);
+        const isRecord = saveLevelResult(run.level, run.config, score);
+        setLearningStatus(`${score.short || `${score.percentage}%`} · ${isRecord ? 'Nuovo record. ' : ''}${score.detail}`);
+        updateLevelBestLine();
+      } else {
+        setLearningStatus('Esercizio completato, ma non sono stati ricevuti dati live. Connetti il manometro e riprova.');
+      }
+      drawLearning();
     }
 
     function updateLearning() {
       learningFrameRequest = 0;
       if (!learningRunning || !activeLearningRun) return;
-
-      const { config, peaks, duration, startedAt, samples } = activeLearningRun;
+      const { model, startedAt, samples, receivedLiveSample } = activeLearningRun;
       const elapsed = (performance.now() - startedAt) / 1000;
-
-      if (elapsed >= duration) {
-        const hadLiveData = activeLearningRun.receivedLiveSample && !isPaused;
-        if (hadLiveData && hasPressureReading) {
-          samples.push({ time: duration, value: currentPressure });
-        }
-        lastCompletedSamples = samples.slice();
-        learningRunning = false;
-        activeLearningRun = null;
-        setLearningControlsDisabled(false);
-
-        if (hadLiveData) {
-          const score = calculateLearningScore(lastCompletedSamples, config, peaks, duration);
-          document.getElementById('learningStatus').textContent =
-            `Esercizio completato! Accuratezza: ${score.percentage}% ` +
-            `(errore medio ${score.meanError.toFixed(1)} hPa). Premi Inizia per ripeterlo.`;
-        } else {
-          document.getElementById('learningStatus').textContent =
-            'Esercizio completato, ma non sono stati ricevuti dati live. Connetti il manometro e riprova.';
-        }
-        drawLearning();
+      if (elapsed >= model.duration || (receivedLiveSample && model.isOver && model.isOver(samples, elapsed))) {
+        completeLearning(elapsed);
         return;
       }
-
-      updateLearningStatus(elapsed, config, peaks);
+      updateLivePressureBadges();
+      setLearningStatus(model.phase(elapsed));
       drawLearning();
       learningFrameRequest = requestAnimationFrame(updateLearning);
     }
@@ -1495,152 +2214,183 @@
       };
     }
 
-    function updateLearningStatus(elapsed, config, peaks) {
-      const pressure = hasPressureReading ? `${currentPressure.toFixed(1)} hPa` : '--.- hPa';
-      const target = learningTargetAt(elapsed, config, peaks);
-      document.getElementById('learningStatus').textContent =
-        `${learningPhaseAt(elapsed, config, peaks)} · ` +
-        `Obiettivo ${target.toFixed(1)} hPa · Pressione ${pressure}`;
-    }
-
+    // The descent line: time runs down the rope, pressure grows to the right
     function drawLearning() {
       const { width, height } = syncCanvasSize(learningCanvas, learningContext);
-      if (!width || !height) return;
+      const level = getActiveLevel();
+      if (!width || !height || !level) return;
       const ctx = learningContext;
-      ctx.clearRect(0, 0, width, height);
+      const run = activeLearningRun;
+      const model = run ? run.model : level.build(getLevelConfig(level));
+      const { duration } = model;
+      const elapsed = run ? Math.min((performance.now() - run.startedAt) / 1000, duration)
+        : lastCompletedSamples.length ? lastCompletedSamples[lastCompletedSamples.length - 1].time : 0;
+      const hidden = isPressureHidden();
+      // In the blind part neither the line nor the scale may give the pressure away
+      const samples = !run ? lastCompletedSamples
+        : hidden ? run.samples.filter(point => point.time < model.hiddenFrom) : run.samples;
+      const showCurrent = hasPressureReading && !hidden;
 
-      let config, peaks, duration, samples, elapsed;
-      if (learningRunning && activeLearningRun) {
-        config = activeLearningRun.config;
-        peaks = activeLearningRun.peaks;
-        duration = activeLearningRun.duration;
-        samples = activeLearningRun.samples;
-        elapsed = (performance.now() - activeLearningRun.startedAt) / 1000;
-      } else {
-        const result = getLearningConfig();
-        if (result.error) {
-          ctx.fillStyle = '#ff7b72';
-          ctx.font = '13px system-ui';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('Correggi i parametri per visualizzare la curva', width / 2, height / 2);
-          return;
-        }
-        config = result.config;
-        peaks = result.peaks;
-        duration = result.duration;
-        samples = lastCompletedSamples;
-        elapsed = 0;
-      }
+      let max = Math.max(model.maxTarget, showCurrent && run ? currentPressure : 0, 1);
+      for (const point of samples) max = Math.max(max, point.value);
+      max *= 1.08;
 
-      let minPressure = 0;
-      let maxPressure = Math.max(config.maximum, hasPressureReading ? currentPressure : 0, 1);
-      if (hasPressureReading && currentPressure < minPressure) minPressure = currentPressure;
-      for (const point of samples) {
-        if (point.value > maxPressure) maxPressure = point.value;
-        if (point.value < minPressure) minPressure = point.value;
-      }
-      const range = Math.max(1, maxPressure - minPressure);
-      const min = minPressure < 0 ? minPressure - range * 0.08 : 0;
-      const max = maxPressure + range * 0.1;
-
-      const tickCount = 4;
-      ctx.font = '11px system-ui';
-      let maxLabelWidth = 24;
-      for (let i = 0; i <= tickCount; i++) {
-        const label = (min + (max - min) * i / tickCount).toFixed(0);
-        maxLabelWidth = Math.max(maxLabelWidth, ctx.measureText(label).width);
-      }
-      const left = Math.ceil(maxLabelWidth + 12);
-      const right = 10;
-      const top = 16;
-      const bottom = 24;
-      const plotWidth = width - left - right;
-      const plotHeight = height - top - bottom;
+      const rope = 55;
+      const left = rope + 4;
+      const top = 14;
+      const plotWidth = width - left - 16;
+      const plotHeight = height - top - 30;
       if (plotWidth <= 0 || plotHeight <= 0) return;
+      const x = pressure => left + Math.max(0, pressure) / max * plotWidth;
+      const y = time => top + Math.max(0, Math.min(time, duration)) / duration * plotHeight;
 
-      const x = time => left + time / duration * plotWidth;
-      const y = pressure => top + (max - pressure) / (max - min) * plotHeight;
+      drawSea(ctx, width, height);
+      ctx.font = CANVAS_FONT;
+      ctx.lineJoin = 'round';
 
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#8b949e';
-      ctx.strokeStyle = '#30363d';
-      ctx.lineWidth = 1;
-      for (let i = 0; i <= tickCount; i++) {
-        const value = min + (max - min) * i / tickCount;
-        const tickY = y(value);
-        ctx.beginPath();
-        ctx.moveTo(left, tickY);
-        ctx.lineTo(width - right, tickY);
-        ctx.stroke();
-        ctx.fillText(value.toFixed(0), left - 6, tickY);
+      if (model.hiddenFrom !== undefined) {
+        ctx.fillStyle = 'rgba(8, 41, 58, 0.55)';
+        ctx.fillRect(left, y(model.hiddenFrom), width, top + plotHeight - y(model.hiddenFrom));
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillText('Alla cieca', width - 12, y(model.hiddenFrom) + 6);
       }
 
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#5c7085';
-      ctx.fillText('hPa', 4, 2);
-      ctx.fillText('0 s', left, height - 18);
-      ctx.textAlign = 'right';
-      ctx.fillText(`${duration.toFixed(1)} s`, width - right, height - 18);
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(left, top, plotWidth, plotHeight);
-      ctx.clip();
+      // Target bands and cues
+      ctx.lineWidth = 1.5;
+      for (const zone of model.zones || []) {
+        const zoneRight = zone.high === Infinity ? width + 2 : x(zone.high);
+        const rect = [x(zone.low), y(zone.from), zoneRight - x(zone.low), Math.max(2, y(zone.to) - y(zone.from))];
+        ctx.fillStyle = zone.settle ? 'rgba(255, 255, 255, 0.10)' : 'rgba(255, 255, 255, 0.24)';
+        ctx.fillRect(...rect);
+        if (!zone.settle) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+          ctx.strokeRect(...rect);
+        }
+      }
 
       // Target curve
-      ctx.beginPath();
-      const steps = Math.max(100, Math.ceil(plotWidth * 2));
-      for (let i = 0; i <= steps; i++) {
-        const time = duration * i / steps;
-        const pointX = x(time);
-        const pointY = y(learningTargetAt(time, config, peaks));
-        i ? ctx.lineTo(pointX, pointY) : ctx.moveTo(pointX, pointY);
+      if (model.target) {
+        ctx.beginPath();
+        ctx.moveTo(x(0), y(0));
+        const steps = Math.max(200, Math.ceil(plotHeight * 2));
+        for (let i = 0; i <= steps; i++) {
+          const time = duration * i / steps;
+          ctx.lineTo(x(model.target(time)), y(time));
+        }
+        ctx.lineTo(x(0), y(duration));
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.stroke();
       }
-      ctx.strokeStyle = '#3fb950';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
 
-      // Measured pressure curve
+      // Rope and its labels: depth for the dive, seconds elsewhere
+      drawRope(ctx, rope, 0, rope, model.depthAt ? y(model.bottomTime) : height);
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      const total = model.depthAt ? model.maxDepth : duration;
+      const labelY = value => y(model.depthAt ? model.timeAt(value) : value);
+      const step = Math.max(1, niceStep(total / Math.max(2, plotHeight / 60)));
+      for (let value = step; value <= total + EPS; value += step) {
+        if (model.depthAt && plotHeight - labelY(value) + top < 30) continue; // the bottom has its own label
+        ctx.fillText(`${roundFloat(value)} ${model.depthAt ? 'm' : 's'}`, rope - 13, labelY(value));
+      }
+      if (model.depthAt) {
+        ctx.fillStyle = TAG_COLOR;
+        ctx.fillRect(rope - 20, y(model.bottomTime), 40, 8);
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${model.maxDepth} m`, rope + 27, y(model.bottomTime) + 4);
+      }
+
+      // Pressure scale along the bottom
+      ctx.fillStyle = '#fff';
+      ctx.textBaseline = 'alphabetic';
+      const pressureStep = niceStep(max / Math.max(2, plotWidth / 62));
+      for (let value = pressureStep; value <= max; value += pressureStep) {
+        const last = value + pressureStep > max;
+        const label = `${roundFloat(value)}${last ? ' hPa' : ''}`;
+        const half = ctx.measureText(label).width / 2;
+        ctx.textAlign = 'center';
+        ctx.fillText(label, Math.min(x(value), width - half - 6), height - 9);
+      }
+
+      // Measured pressure
       if (samples.length) {
         ctx.beginPath();
         samples.forEach((point, index) => {
-          const clampedTime = Math.max(0, Math.min(point.time, duration));
-          const pointX = x(clampedTime);
-          const pointY = y(point.value);
-          index ? ctx.lineTo(pointX, pointY) : ctx.moveTo(pointX, pointY);
+          index ? ctx.lineTo(x(point.value), y(point.time)) : ctx.moveTo(x(point.value), y(point.time));
         });
-        ctx.strokeStyle = '#58a6ff';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = LINE_COLOR;
+        ctx.lineWidth = 3.5;
         ctx.stroke();
       }
 
-      if (learningRunning) {
-        const cursorX = x(Math.min(elapsed, duration));
+      const nowY = y(elapsed);
+      if (run) {
         ctx.beginPath();
-        ctx.moveTo(cursorX, top);
-        ctx.lineTo(cursorX, height - bottom);
-        ctx.strokeStyle = '#e6edf380';
-        ctx.setLineDash([4, 4]);
+        ctx.moveTo(left, nowY);
+        ctx.lineTo(width, nowY);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 5]);
         ctx.stroke();
         ctx.setLineDash([]);
-
-        if (hasPressureReading) {
-          const liveY = y(currentPressure);
-          ctx.beginPath();
-          ctx.arc(cursorX, liveY, 4.5, 0, Math.PI * 2);
-          ctx.fillStyle = '#58a6ff';
-          ctx.fill();
-        }
+        if (showCurrent) drawDot(ctx, x(currentPressure), nowY);
       }
-      ctx.restore();
+      if (model.depthAt) {
+        drawArt(ctx, 'diver', rope, nowY, { scale: Math.min(1, height / 480) });
+      } else if (run) {
+        ctx.fillStyle = '#f26b21';
+        ctx.fillRect(rope - 10, nowY - 7, 20, 14);
+      }
     }
 
     function getEffectivePipeGap(height) {
       const maxSafeGap = Math.max(68, height - 2 * GAME_PIPE_MARGIN);
-      return Math.min(gameDifficulty.pipeGap, maxSafeGap);
+      // Mouthfill maps 0-50 hPa onto the whole field, so its gap grows with it to stay the same in hPa
+      const scale = gameDifficultyName === 'mouthfill'
+        ? (height - 2 * GAME_PIPE_MARGIN) / (GAME_REFERENCE_HEIGHT - 2 * GAME_PIPE_MARGIN) : 1;
+      return Math.min(gameDifficulty.pipeGap * scale, maxSafeGap);
+    }
+
+    // On a tall field a free choice could put two gaps in a row out of reach
+    function nextGapCenter(height, pipeGap) {
+      const min = GAME_PIPE_MARGIN + pipeGap / 2;
+      const max = Math.max(min, height - min);
+      if (gameDifficultyName === 'mouthfill') return min + Math.random() * (max - min);
+      const reach = GAME_REFERENCE_HEIGHT - 2 * GAME_PIPE_MARGIN - pipeGap;
+      const previous = gamePipes.length ? gamePipes[gamePipes.length - 1].gapCenter : height / 2;
+      const low = Math.max(min, previous - reach);
+      const high = Math.min(max, previous + reach);
+      return low + Math.random() * Math.max(0, high - low);
+    }
+
+    function setGameFullscreen(on) {
+      document.documentElement.classList.toggle('playing', on);
+      document.getElementById('btnGameExit').hidden = !on;
+      if (on && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+      } else if (!on && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    function exitGame() {
+      setGameFullscreen(false);
+      gamePipes = [];
+      gameOver = false;
+      gameIntroRemaining = 0;
+      gameFishY = 0;
+      gameFishVelocity = 0;
+      btnGame.textContent = 'Gioca';
+      stopGame('Premi Gioca e usa il manometro per nuotare.');
+      window.scrollTo(0, 0);
+      btnGame.focus({ preventScroll: true });
     }
 
     function pressureToY(pressure, height) {
@@ -1663,6 +2413,7 @@
       gameDifficultyName = document.getElementById('gameDifficulty').value;
       gameDifficulty = GAME_DIFFICULTIES[gameDifficultyName];
       gameCharacter = document.getElementById('gameCharacter').value;
+      setGameFullscreen(true);
       const size = syncCanvasSize(gameCanvas, gameContext);
       if (!size.width || !size.height) return;
       gameRunning = true;
@@ -1742,13 +2493,12 @@
 
         if (gameSpawnTimer >= gameDifficulty.spawnInterval) {
           gameSpawnTimer = 0;
-          const freeSpace = Math.max(0, height - 2 * GAME_PIPE_MARGIN - pipeGap);
-          const gapCenter = GAME_PIPE_MARGIN + pipeGap / 2 + Math.random() * freeSpace;
+          const gapCenter = nextGapCenter(height, pipeGap);
           gamePipes.push({ x: width, gapCenter, scored: false });
         }
 
         gamePipes.forEach(pipe => { pipe.x -= gameDifficulty.pipeSpeed * elapsed; });
-        gamePipes = gamePipes.filter(pipe => pipe.x + GAME_PIPE_WIDTH > 0);
+        gamePipes = gamePipes.filter(pipe => pipe.x + GAME_PIPE_WIDTH > -4);
 
         const fishX = width * 0.22;
         for (const pipe of gamePipes) {
@@ -1775,72 +2525,64 @@
       if (gameRunning) gameFrameRequest = requestAnimationFrame(updateGame);
     }
 
+    // Rock column inside the obstacle's hit box: only the edge facing the gap is exact
+    function drawRock(ctx, pipe, edge, wall) {
+      const at = fraction => wall + (edge - wall) * fraction;
+      const sign = edge > wall ? 1 : -1;
+      const { x } = pipe;
+      const w = GAME_PIPE_WIDTH;
+      const wobble = 3 * Math.sin(pipe.gapCenter);
+      ctx.beginPath();
+      ctx.moveTo(x - 3, wall);
+      ctx.lineTo(x + 4 + wobble, at(0.4));
+      ctx.lineTo(x, at(0.78));
+      ctx.lineTo(x + 7, edge - sign * 4);
+      ctx.lineTo(x + w * 0.45, edge);
+      ctx.lineTo(x + w - 5, edge - sign * 6);
+      ctx.lineTo(x + w, at(0.7));
+      ctx.lineTo(x + w - 5 + wobble, at(0.35));
+      ctx.lineTo(x + w + 3, wall);
+      ctx.fillStyle = '#08293a';
+      ctx.fill();
+      ctx.strokeStyle = '#6ba3b3';
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+
     function drawGame() {
       const { width, height } = syncCanvasSize(gameCanvas, gameContext);
       if (!width || !height) return;
 
       const ctx = gameContext;
       const pipeGap = getEffectivePipeGap(height);
-      const background = ctx.createLinearGradient(0, 0, 0, height);
-      background.addColorStop(0, '#0b4961');
-      background.addColorStop(1, '#062637');
-      ctx.fillStyle = background;
-      ctx.fillRect(0, 0, width, height);
-
-      ctx.fillStyle = 'rgba(126, 223, 239, 0.28)';
-      for (let i = 0; i < 7; i++) {
-        const bx = (i * 73 + 24) % width;
-        const by = (i * 47 + 28) % height;
-        ctx.beginPath();
-        ctx.arc(bx, by, 2 + i % 3, 0, Math.PI * 2);
-        ctx.fill();
+      drawSea(ctx, width, height);
+      for (const pipe of gamePipes) {
+        drawRock(ctx, pipe, pipe.gapCenter - pipeGap / 2, 0);
+        drawRock(ctx, pipe, pipe.gapCenter + pipeGap / 2, height);
       }
-
-      gamePipes.forEach(pipe => {
-        const gapTop = pipe.gapCenter - pipeGap / 2;
-        const gapBottom = pipe.gapCenter + pipeGap / 2;
-        ctx.fillStyle = '#2c974b';
-        ctx.fillRect(pipe.x, 0, GAME_PIPE_WIDTH, Math.max(0, gapTop));
-        ctx.fillRect(pipe.x, gapBottom, GAME_PIPE_WIDTH, Math.max(0, height - gapBottom));
-        ctx.fillStyle = '#3fb950';
-        ctx.fillRect(pipe.x - 4, gapTop - 8, GAME_PIPE_WIDTH + 8, 8);
-        ctx.fillRect(pipe.x - 4, gapBottom, GAME_PIPE_WIDTH + 8, 8);
-      });
 
       const introProgress = 1 - gameIntroRemaining / GAME_INTRO_DURATION;
       const fishX = width * (gameIntroRemaining > 0 ? 0.08 + 0.14 * introProgress : 0.22);
-      ctx.save();
-      ctx.translate(fishX, gameFishY || height / 2);
-      ctx.rotate(Math.max(-0.35, Math.min(0.5, gameFishVelocity / 700)));
-      ctx.scale(-1, 1);
-      ctx.font = '36px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(gameCharacter, 0, 0);
-      ctx.restore();
+      drawArt(ctx, gameCharacter, fishX, gameFishY || height / 2, {
+        angle: Math.max(-0.35, Math.min(0.5, gameFishVelocity / 700))
+      });
 
-      ctx.fillStyle = '#e6edf3';
-      ctx.font = 'bold 18px system-ui';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'alphabetic';
-      ctx.fillText(String(gameScore), width - 12, 26);
+      ctx.font = `600 46px ${DISPLAY_FONT}`;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = INK;
+      ctx.strokeText(String(gameScore), width - 18, 48);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(String(gameScore), width - 18, 48);
 
       if (gameRunning && gameIntroRemaining > 0) {
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = 'bold 34px system-ui';
+        ctx.font = `600 96px ${DISPLAY_FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(String(Math.ceil(gameIntroRemaining)), width * 0.68, height / 2);
-      }
-
-      if (!gameRunning && !gameOver) {
-        ctx.fillStyle = 'rgba(13, 17, 23, 0.58)';
-        ctx.fillRect(0, 0, width, height);
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = 'bold 16px system-ui';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('Premi Gioca per iniziare', width / 2, height / 2);
+        ctx.fillText(String(Math.ceil(gameIntroRemaining)), width * 0.6, height / 2);
       }
     }
 
@@ -1857,6 +2599,7 @@
         currentPressure = 0;
         hasPressureReading = true;
         pressureImpulseArmed = true;
+        pausedAtTime = isPaused ? performance.now() : null;
         chartView.isLive = true;
         chartView.touchMode = 'inspect';
         clearInspect();
@@ -1880,9 +2623,9 @@
       const { width, height } = syncCanvasSize(chart, chartContext);
       if (!width || !height) return;
       const ctx = chartContext;
-      ctx.clearRect(0, 0, width, height);
+      drawSea(ctx, width, height);
 
-      const now = performance.now();
+      const now = getChartNow();
       const win = getChartWindow(now);
       const { startTime, endTime, duration } = win;
       updateChartControlsUI(win);
@@ -1906,22 +2649,24 @@
         document.getElementById('averagePressure').textContent = 'Media: -- hPa';
       }
 
-      let min = points.length ? Math.min(...points.map(point => point.value)) : 0;
-      let max = points.length ? Math.max(...points.map(point => point.value)) : 1;
-      if (max - min < 1e-6) { min -= 0.5; max += 0.5; }
+      // The rope is the zero line, so zero is always in view
+      let min = 0;
+      let max = 5;
+      for (const { value } of points) {
+        if (value < min) min = value;
+        if (value > max) max = value;
+      }
       const padding = (max - min) * 0.08;
-      min -= padding;
+      if (min < 0) min -= padding;
       max += padding;
 
       const approxPlotHeight = Math.max(40, height - 38);
-      const rawStep = (max - min) / Math.max(2, Math.floor(approxPlotHeight / 30));
-      const magnitude = 10 ** Math.floor(Math.log10(rawStep));
-      const fraction = rawStep / magnitude;
-      const step = (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10) * magnitude;
+      const rawStep = (max - min) / Math.max(2, Math.floor(approxPlotHeight / 42));
+      const step = niceStep(rawStep);
       const decimals = step < 1 ? Math.min(6, Math.ceil(-Math.log10(step))) : 0;
       const firstTick = Math.ceil(min / step) * step;
 
-      ctx.font = '11px system-ui';
+      ctx.font = CANVAS_FONT;
       let maxLabelWidth = 24;
       for (let tick = firstTick; tick <= max; tick += step) {
         maxLabelWidth = Math.max(maxLabelWidth, ctx.measureText(tick.toFixed(decimals)).width);
@@ -1929,8 +2674,8 @@
 
       const left = Math.ceil(maxLabelWidth + 12);
       const right = 10;
-      const top = 14;
-      const bottom = 24;
+      const top = 30;
+      const bottom = 34;
       const plotWidth = width - left - right;
       const plotHeight = height - top - bottom;
       if (plotWidth <= 0 || plotHeight <= 0) return;
@@ -1939,8 +2684,8 @@
 
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#8b949e';
-      ctx.strokeStyle = '#30363d';
+      ctx.fillStyle = '#fff';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
       ctx.lineWidth = 1;
       for (let tick = firstTick; tick <= max; tick += step) {
         const y = top + (max - tick) / (max - min) * plotHeight;
@@ -1953,19 +2698,21 @@
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillStyle = '#5c7085';
-      ctx.fillText('hPa', 4, 2);
-      ctx.fillText(formatTime(startTime + CLOCK_EPOCH_OFFSET), left, height - 18);
+      ctx.fillText('hPa', left, 8);
+      ctx.fillText(formatTime(startTime + CLOCK_EPOCH_OFFSET), left, height - 20);
       ctx.textAlign = 'right';
-      ctx.fillText(formatTime(endTime + CLOCK_EPOCH_OFFSET), width - right, height - 18);
+      ctx.fillText(formatTime(endTime + CLOCK_EPOCH_OFFSET), width - right, height - 20);
 
       const xAt = time => left + (time - startTime) / duration * plotWidth;
       const yAt = val => top + (max - val) / (max - min) * plotHeight;
 
+      const ropeY = yAt(0);
+      drawRope(ctx, left, ropeY, width, ropeY);
+
       if (points.length >= 2) {
         ctx.save();
         ctx.beginPath();
-        ctx.rect(left, top, plotWidth, plotHeight);
+        ctx.rect(left, 0, plotWidth, height);
         ctx.clip();
         ctx.beginPath();
         points.forEach((point, index) => {
@@ -1973,108 +2720,34 @@
           const y = yAt(point.value);
           index ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
         });
-        ctx.strokeStyle = '#58a6ff';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = LINE_COLOR;
+        ctx.lineWidth = 3.5;
+        ctx.lineJoin = 'round';
         ctx.stroke();
         ctx.restore();
       } else if (points.length === 1) {
-        ctx.beginPath();
-        ctx.arc(xAt(points[0].time), yAt(points[0].value), 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#58a6ff';
-        ctx.fill();
+        drawDot(ctx, xAt(points[0].time), yAt(points[0].value));
       }
 
-      // Inspection crosshair + nearest point marker + floating tooltip
       if (includeCrosshair && chartView.inspectTime !== null) {
         const nearest = findNearestPoint(points, chartView.inspectTime);
-        if (nearest) {
-          const px = xAt(nearest.time);
-          const py = yAt(nearest.value);
-          const timeStr = formatTimeWithTenths(nearest.time + CLOCK_EPOCH_OFFSET);
-          const atmStr = (nearest.value / 1013.25).toFixed(4);
+        const time = nearest ? nearest.time : chartView.inspectTime;
+        const px = nearest ? xAt(time) : Math.max(left, Math.min(left + plotWidth, chartView.inspectX ?? left));
+        const clock = formatTimeWithTenths(time + CLOCK_EPOCH_OFFSET);
+        inspectReadout.textContent = nearest ? `${nearest.value.toFixed(1)} hPa alle ${clock}` : `Nessun dato alle ${clock}`;
+        inspectReadout.classList.toggle('active', Boolean(nearest));
 
-          inspectReadout.textContent = `${nearest.value.toFixed(1)} hPa · ${atmStr} atm · ${timeStr}`;
-          inspectReadout.classList.add('active');
-
-          ctx.save();
-          // Vertical guide
-          ctx.beginPath();
-          ctx.moveTo(px, top);
-          ctx.lineTo(px, top + plotHeight);
-          ctx.strokeStyle = 'rgba(230, 237, 243, 0.45)';
-          ctx.lineWidth = 1;
-          ctx.setLineDash([4, 4]);
-          ctx.stroke();
-          // Horizontal guide
-          ctx.beginPath();
-          ctx.moveTo(left, py);
-          ctx.lineTo(left + plotWidth, py);
-          ctx.strokeStyle = 'rgba(88, 166, 255, 0.32)';
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          // Point highlight ring
-          ctx.beginPath();
-          ctx.arc(px, py, 6, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(88, 166, 255, 0.25)';
-          ctx.fill();
-          ctx.beginPath();
-          ctx.arc(px, py, 3.5, 0, Math.PI * 2);
-          ctx.fillStyle = '#58a6ff';
-          ctx.fill();
-          ctx.strokeStyle = '#0d1117';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-
-          // Tooltip box positioned cleanly inside plot area
-          const line1 = `${nearest.value.toFixed(1)} hPa`;
-          const line2 = `${timeStr}`;
-          ctx.font = 'bold 12px system-ui';
-          const w1 = ctx.measureText(line1).width;
-          ctx.font = '11px system-ui';
-          const w2 = ctx.measureText(line2).width;
-          const tipW = Math.ceil(Math.max(w1, w2) + 18);
-          const tipH = 38;
-          let tipX = px + 10;
-          if (tipX + tipW > width - right) tipX = px - tipW - 10;
-          tipX = Math.max(left + 2, Math.min(width - right - tipW, tipX));
-          let tipY = py - tipH - 12;
-          if (tipY < top + 2) tipY = Math.min(top + plotHeight - tipH - 2, py + 12);
-
-          ctx.fillStyle = 'rgba(13, 17, 23, 0.92)';
-          ctx.strokeStyle = '#58a6ff';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.roundRect ? ctx.roundRect(tipX, tipY, tipW, tipH, 6) : ctx.rect(tipX, tipY, tipW, tipH);
-          ctx.fill();
-          ctx.stroke();
-
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'top';
-          ctx.font = 'bold 12px system-ui';
-          ctx.fillStyle = '#e6edf3';
-          ctx.fillText(line1, tipX + 9, tipY + 6);
-          ctx.font = '11px system-ui';
-          ctx.fillStyle = '#8b949e';
-          ctx.fillText(line2, tipX + 9, tipY + 21);
-          ctx.restore();
-        } else {
-          const clampedX = Math.max(left, Math.min(left + plotWidth, chartView.inspectX ?? left));
-          const fallbackTime = chartView.inspectTime;
-          const timeStr = formatTimeWithTenths(fallbackTime + CLOCK_EPOCH_OFFSET);
-          inspectReadout.textContent = `Nessun dato · ${timeStr}`;
-          inspectReadout.classList.remove('active');
-
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(clampedX, top);
-          ctx.lineTo(clampedX, top + plotHeight);
-          ctx.strokeStyle = 'rgba(139, 148, 158, 0.35)';
-          ctx.setLineDash([4, 4]);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
+        ctx.beginPath();
+        ctx.moveTo(px, top);
+        ctx.lineTo(px, top + plotHeight);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = TAG_COLOR;
+        ctx.fillRect(px - 10, ropeY - 7, 20, 14);
+        if (nearest) drawDot(ctx, px, yAt(nearest.value));
       }
     }
 
@@ -2092,21 +2765,21 @@
       const graphHeight = Math.round(chart.height * drawWidth / chart.width);
       output.height = 210 + graphHeight;
       const ctx = output.getContext('2d');
-      ctx.fillStyle = '#0d1117';
+      ctx.fillStyle = '#d5e6e5';
       ctx.fillRect(0, 0, output.width, output.height);
-      ctx.fillStyle = '#e6edf3';
-      ctx.font = 'bold 34px system-ui';
+      ctx.fillStyle = INK;
+      ctx.font = `600 44px ${DISPLAY_FONT}`;
       ctx.fillText('Manometro BLE', 40, 54);
-      ctx.font = '24px system-ui';
-      ctx.fillStyle = '#8b949e';
+      ctx.font = '24px Barlow, system-ui, sans-serif';
+      ctx.fillStyle = INK;
       const summary = `${document.getElementById('hPa').textContent} hPa  |  ` +
         `${document.getElementById('atm').textContent}  |  ` +
         `${document.getElementById('maxPressure').textContent}  |  ` +
         `${document.getElementById('averagePressure').textContent}`;
       ctx.fillText(summary, 40, 102, drawWidth);
-      ctx.font = '20px system-ui';
+      ctx.font = '20px Barlow, system-ui, sans-serif';
       const windowLabel = chartView.isLive
-        ? `Intervallo: ${document.getElementById('timeframe').selectedOptions[0].text} (Live)`
+        ? `Intervallo: ${document.querySelector('#timeframe [aria-pressed="true"]').textContent} (Live)`
         : `Finestra: ${formatDurationShort(win.duration)} (${formatTime(win.startTime + CLOCK_EPOCH_OFFSET)} – ${formatTime(win.endTime + CLOCK_EPOCH_OFFSET)})`;
       ctx.fillText(`${windowLabel}  |  ${new Date().toLocaleString('it-IT')}`, 40, 146, drawWidth);
       ctx.drawImage(chart, 40, 180, drawWidth, graphHeight);
@@ -2131,13 +2804,34 @@
     btnZero.addEventListener('click', sendZero);
     btnSave.addEventListener('click', saveScreenshot);
     btnGame.addEventListener('click', startGame);
+    document.getElementById('btnGameExit').addEventListener('click', exitGame);
     btnLearningStart.addEventListener('click', startLearning);
     btnLearningStop.addEventListener('click', () => stopLearning());
-    learningExerciseSelect.addEventListener('change', () => {
-      updateSelectedExerciseUI();
-      drawLearning();
+    document.getElementById('btnCalibrate').addEventListener('click', openCalibration);
+    document.getElementById('btnCloseCalibration').addEventListener('click', closeCalibration);
+    document.getElementById('btnSaveCalibration').addEventListener('click', saveCalibration);
+    document.getElementById('btnRemoveCalibration').addEventListener('click', removeCalibration);
+    btnCalibrationMeasure.addEventListener('click', startCalibrationMeasure);
+    calibrationModal.addEventListener('click', event => {
+      if (event.target === calibrationModal) closeCalibration();
     });
-    document.getElementById('timeframe').addEventListener('change', () => {
+    btnLearnBack.addEventListener('click', closeLearnLevel);
+    btnLearnSettings.addEventListener('click', openLearnSettingsModal);
+    btnCloseLearnSettings.addEventListener('click', () => closeLearnSettingsModal());
+    btnSaveLearnSettings.addEventListener('click', saveLearnSettingsFromModal);
+    btnResetLearnSettings.addEventListener('click', resetLearnSettingsToFactory);
+    learnSettingsModal.addEventListener('click', event => {
+      if (event.target === learnSettingsModal) closeLearnSettingsModal();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      closeLearnSettingsModal();
+      closeCalibration();
+    });
+    document.getElementById('timeframe').addEventListener('click', event => {
+      const chosen = event.target.closest('button');
+      if (!chosen) return;
+      for (const button of event.currentTarget.children) button.setAttribute('aria-pressed', String(button === chosen));
       resetChartView();
     });
     btnZoomIn.addEventListener('click', () => zoomChartAt(0.5, 0.5));
@@ -2230,7 +2924,7 @@
 
       if (pointerGesture && pointerGesture.mode === 'pinch' && activePointers.size >= 2) {
         const pinch = getPinchState();
-        const now = performance.now();
+        const now = getChartNow();
         const rect = chart.getBoundingClientRect();
         const { left, plotWidth } = chartView.layout;
         const startDuration = pointerGesture.startEnd - pointerGesture.startStart;
@@ -2260,7 +2954,7 @@
         const { plotWidth } = chartView.layout;
         const startDuration = pointerGesture.startEnd - pointerGesture.startStart;
         const deltaMs = plotWidth > 0 ? (-dx / plotWidth) * startDuration : 0;
-        const now = performance.now();
+        const now = getChartNow();
         const clamped = clampChartWindow(pointerGesture.startStart + deltaMs, pointerGesture.startEnd + deltaMs, now);
         const selected = getSelectedTimeframe();
         if (Math.abs(dx) > 3) {
@@ -2303,11 +2997,10 @@
       }
     });
     document.getElementById('gameDifficulty').addEventListener('change', updateGameDifficultyUI);
-
-    learningInputs.forEach(input => {
-      input.addEventListener('input', () => {
-        if (!learningRunning) drawLearning();
-      });
+    document.getElementById('gameCharacter').addEventListener('change', event => {
+      if (gameRunning) return;
+      gameCharacter = event.target.value;
+      drawGame();
     });
 
     TABS.forEach((tab, index) => {
@@ -2321,8 +3014,15 @@
       else if (activeTab === 'learning') drawLearning();
     });
 
+    // Canvases can't use the web fonts until they have loaded
+    if (document.fonts) {
+      Promise.all(['400 14px Barlow', "600 46px 'Barlow Condensed'"].map(font => document.fonts.load(font)))
+        .then(() => window.dispatchEvent(new Event('resize')))
+        .catch(() => {});
+    }
+
     // Initialization
-    initExercises();
+    renderLearnTiles();
     updateGameDifficultyUI();
     updateLivePressureBadges();
     let initialTab = 'pressure';
