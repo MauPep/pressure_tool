@@ -544,12 +544,12 @@
     // vengono riscalate per chi ha fatto la calibrazione.
     const LEVEL_NUMBERS = {
       'eq-check':  { start: 20, increment: 10, maximum: 80, interval: 3, rise: 1, hold: 1, fall: 1 },
-      'hold':      { target: 30, firstTolerance: 5, lastTolerance: 3, hold1: 10, hold2: 20, hold3: 30, rest: 5, settle: 1.5 },
-      'pulses':    { target: 30, tolerance: 5, count: 12, firstInterval: 2.5, lastInterval: 1.2, timing: 0.3, release: 5 },
+      'hold':      { target: 60, firstTolerance: 5, lastTolerance: 3, hold1: 10, hold2: 20, hold3: 30, rest: 5, settle: 1.5 },
+      'pulses':    { target: 60, tolerance: 5, count: 12, firstInterval: 2.5, lastInterval: 1.2, timing: 0.3, release: 5 },
       'effort':    { low: 10, high: 20, tolerance: 3, count: 6, hold: 3, rest: 3, settle: 1.5, penalty: 10 },
-      'blind':     { start: 20, increment: 10, maximum: 40, interval: 4, rise: 1, hold: 1.5, fall: 1, rest: 4 },
-      'mouthfill': { target: 25, tolerance: 5, duration: 60, settle: 5, grace: 0.3 },
-      'dive':      { depth: 30, speed: 1, ratio: 10, pressure: 20, timing: 0.5, release: 5 }
+      'blind':     { start: 20, increment: 20, maximum: 60, interval: 4, rise: 1, hold: 1.5, fall: 1, rest: 4 },
+      'mouthfill': { target: 60, tolerance: 5, duration: 60, settle: 5, grace: 0.3 },
+      'dive':      { depth: 30, speed: 1, ratio: 10, pressure: 60, timing: 0.5, release: 5 }
     };
     const REFERENCE_COMFORT_HPA = 80;       // pressione comoda a cui corrispondono i valori sopra
     const COMFORT_RANGE_HPA = [30, 100];    // calibrazione minima e massima accettata
@@ -668,13 +668,18 @@
       }
     ].map((level, index) => ({ ...level, number: index + 1 }));
 
+    // spawnInterval: secondi medi tra una porta e l'altra; pipeGap: apertura [minima, massima], estratta per ogni porta;
+    // reach: di quanto può spostarsi in altezza la porta dopo
     const GAME_DIFFICULTIES = {
-      easy: { impulseThreshold: 20, gravity: 500, flapVelocity: -230, pipeSpeed: 95, pipeGap: 132, spawnInterval: 1.9 },
-      normal: { impulseThreshold: 30, gravity: 650, flapVelocity: -250, pipeSpeed: 125, pipeGap: 112, spawnInterval: 1.65 },
-      hard: { impulseThreshold: 40, gravity: 800, flapVelocity: -280, pipeSpeed: 155, pipeGap: 90, spawnInterval: 1.4 },
-      mouthfill: { impulseThreshold: 20, gravity: 500, flapVelocity: -230, pipeSpeed: 95, pipeGap: 132, spawnInterval: 1.9 }
+      easy: { impulseThreshold: 20, gravity: 320, flapVelocity: -230, pipeSpeed: 85, pipeGap: [240, 320], spawnInterval: 3, reach: 330 },
+      normal: { impulseThreshold: 30, gravity: 420, flapVelocity: -250, pipeSpeed: 105, pipeGap: [200, 270], spawnInterval: 2.6, reach: 300 },
+      hard: { impulseThreshold: 40, gravity: 560, flapVelocity: -280, pipeSpeed: 130, pipeGap: [165, 225], spawnInterval: 2.2, reach: 250 },
+      mouthfill: { impulseThreshold: 20, gravity: 500, flapVelocity: -230, pipeSpeed: 85, pipeGap: [85, 115], spawnInterval: 3 }
     };
-    const GAME_REFERENCE_HEIGHT = 260; // altezza del campo per cui sono tarate le difficoltà
+    const GAME_REFERENCE_HEIGHT = 260; // altezza del campo a cui si riferisce il varco di Mouthfill
+    const GAME_FIRST_PIPE_DELAY = 2.5; // secondi dal via alla prima porta
+    const GAME_SPACING = [0.8, 1.25]; // variazione casuale della distanza tra le porte
+    const GAME_FISH_X = 0.22; // posizione del personaggio, in frazione della larghezza
     const GAME_PIPE_WIDTH = 48;
     const GAME_PIPE_MARGIN = 26;
     const GAME_FISH_RADIUS = 18;
@@ -755,7 +760,7 @@
     let gameFishVelocity = 0;
     let gamePipes = [];
     let gameLastFrame = 0;
-    let gameSpawnTimer = 0;
+    let gameFieldSize = '';
     let gameFrameRequest = 0;
     let pressureImpulseArmed = true;
     let gameDifficulty = GAME_DIFFICULTIES.normal;
@@ -2350,24 +2355,44 @@
       }
     }
 
-    function getEffectivePipeGap(height) {
-      const maxSafeGap = Math.max(68, height - 2 * GAME_PIPE_MARGIN);
+    function getEffectivePipeGap(height, gap) {
+      const maxSafeGap = Math.max(68, (height - 2 * GAME_PIPE_MARGIN) * 0.72); // leaves room to vary the height
       // Mouthfill maps 0-50 hPa onto the whole field, so its gap grows with it to stay the same in hPa
       const scale = gameDifficultyName === 'mouthfill'
         ? (height - 2 * GAME_PIPE_MARGIN) / (GAME_REFERENCE_HEIGHT - 2 * GAME_PIPE_MARGIN) : 1;
-      return Math.min(gameDifficulty.pipeGap * scale, maxSafeGap);
+      return Math.min(gap * scale, maxSafeGap);
+    }
+
+    function randomBetween([low, high]) {
+      return low + Math.random() * (high - low);
     }
 
     // On a tall field a free choice could put two gaps in a row out of reach
-    function nextGapCenter(height, pipeGap) {
+    function nextGapCenter(height, pipeGap, reachScale) {
       const min = GAME_PIPE_MARGIN + pipeGap / 2;
       const max = Math.max(min, height - min);
-      if (gameDifficultyName === 'mouthfill') return min + Math.random() * (max - min);
-      const reach = GAME_REFERENCE_HEIGHT - 2 * GAME_PIPE_MARGIN - pipeGap;
+      if (gameDifficultyName === 'mouthfill') return randomBetween([min, max]);
+      const reach = gameDifficulty.reach * reachScale;
       const previous = gamePipes.length ? gamePipes[gamePipes.length - 1].gapCenter : height / 2;
-      const low = Math.max(min, previous - reach);
-      const high = Math.min(max, previous + reach);
-      return low + Math.random() * Math.max(0, high - low);
+      const low = Math.min(max, Math.max(min, previous - reach));
+      const high = Math.max(min, Math.min(max, previous + reach));
+      return randomBetween([low, high]);
+    }
+
+    // Keeps gates up to the right edge; the first is a fixed time from the fish, whatever the screen width
+    function fillPipes(width, height) {
+      const { pipeSpeed, spawnInterval, pipeGap } = gameDifficulty;
+      for (;;) {
+        const last = gamePipes[gamePipes.length - 1];
+        const x = last
+          ? last.x + last.spacing * spawnInterval * pipeSpeed
+          : width * GAME_FISH_X + GAME_FISH_RADIUS + GAME_FIRST_PIPE_DELAY * pipeSpeed;
+        if (last && x > width + GAME_PIPE_WIDTH) return;
+        const gap = randomBetween(pipeGap);
+        const reachScale = last ? Math.min(1, last.spacing) : 0.5;
+        const gapCenter = nextGapCenter(height, getEffectivePipeGap(height, gap), reachScale);
+        gamePipes.push({ x, gap, gapCenter, spacing: randomBetween(GAME_SPACING), scored: false });
+      }
     }
 
     function setGameFullscreen(on) {
@@ -2422,7 +2447,7 @@
       gameFishY = size.height / 2;
       gameFishVelocity = 0;
       gamePipes = [];
-      gameSpawnTimer = 0;
+      gameFieldSize = '';
       gameLastFrame = 0;
       gameIntroRemaining = GAME_INTRO_DURATION;
       gameIntroDisplay = null;
@@ -2467,9 +2492,14 @@
       const { width, height } = syncCanvasSize(gameCanvas, gameContext);
       if (!width || !height) return;
 
-      const pipeGap = getEffectivePipeGap(height);
-
       if (gameIntroRemaining > 0) {
+        // Entering full screen resizes the field during the countdown: lay the gates out again
+        const fieldSize = `${width}x${height}`;
+        if (fieldSize !== gameFieldSize) {
+          gameFieldSize = fieldSize;
+          gamePipes = [];
+          fillPipes(width, height);
+        }
         gameIntroRemaining = Math.max(0, gameIntroRemaining - elapsed);
         gameFishY = height / 2;
         gameFishVelocity = 0;
@@ -2489,19 +2519,13 @@
           gameFishVelocity += gameDifficulty.gravity * elapsed;
           gameFishY += gameFishVelocity * elapsed;
         }
-        gameSpawnTimer += elapsed;
-
-        if (gameSpawnTimer >= gameDifficulty.spawnInterval) {
-          gameSpawnTimer = 0;
-          const gapCenter = nextGapCenter(height, pipeGap);
-          gamePipes.push({ x: width, gapCenter, scored: false });
-        }
-
         gamePipes.forEach(pipe => { pipe.x -= gameDifficulty.pipeSpeed * elapsed; });
         gamePipes = gamePipes.filter(pipe => pipe.x + GAME_PIPE_WIDTH > -4);
+        fillPipes(width, height);
 
-        const fishX = width * 0.22;
+        const fishX = width * GAME_FISH_X;
         for (const pipe of gamePipes) {
+          const pipeGap = getEffectivePipeGap(height, pipe.gap);
           const overlapsFish = fishX + GAME_FISH_RADIUS > pipe.x &&
             fishX - GAME_FISH_RADIUS < pipe.x + GAME_PIPE_WIDTH;
           if (overlapsFish &&
@@ -2555,15 +2579,15 @@
       if (!width || !height) return;
 
       const ctx = gameContext;
-      const pipeGap = getEffectivePipeGap(height);
       drawSea(ctx, width, height);
       for (const pipe of gamePipes) {
+        const pipeGap = getEffectivePipeGap(height, pipe.gap);
         drawRock(ctx, pipe, pipe.gapCenter - pipeGap / 2, 0);
         drawRock(ctx, pipe, pipe.gapCenter + pipeGap / 2, height);
       }
 
       const introProgress = 1 - gameIntroRemaining / GAME_INTRO_DURATION;
-      const fishX = width * (gameIntroRemaining > 0 ? 0.08 + 0.14 * introProgress : 0.22);
+      const fishX = width * (gameIntroRemaining > 0 ? 0.08 + (GAME_FISH_X - 0.08) * introProgress : GAME_FISH_X);
       drawArt(ctx, gameCharacter, fishX, gameFishY || height / 2, {
         angle: Math.max(-0.35, Math.min(0.5, gameFishVelocity / 700))
       });
