@@ -1231,7 +1231,7 @@
       }
       const comfort = getComfortPressure();
       document.getElementById('calibrationLabel').textContent = comfort
-        ? `Pressione comoda: ${comfort} hPa` : 'Obiettivi standard, non calibrati';
+        ? `Pressione comoda: ${comfort} hPa` : `Pressione comoda: ${REFERENCE_COMFORT_HPA} hPa (standard)`;
     }
 
     function updateLevelBestLine() {
@@ -1371,6 +1371,7 @@
     // ── Calibration dialog ──
     const calibrationModal = document.getElementById('calibrationModal');
     const calibrationInput = document.getElementById('calibrationInput');
+    const btnRemoveCalibration = document.getElementById('btnRemoveCalibration');
     const btnCalibrationMeasure = document.getElementById('btnCalibrationMeasure');
     const CALIBRATION_SECONDS = 10;
     let calibrationSamples = null;
@@ -1387,7 +1388,8 @@
     }
 
     function openCalibration() {
-      calibrationInput.value = getComfortPressure() ?? '';
+      btnRemoveCalibration.textContent = `Usa standard (${REFERENCE_COMFORT_HPA}\u00a0hPa)`;
+      calibrationInput.value = getComfortPressure() ?? REFERENCE_COMFORT_HPA;
       updateCalibrationSafety();
       setCalibrationFeedback('');
       calibrationModal.hidden = false;
@@ -1467,10 +1469,10 @@
 
     function removeCalibration() {
       writeStoredObject(LEARN_CALIBRATION_STORAGE_KEY, {});
-      calibrationInput.value = '';
+      calibrationInput.value = REFERENCE_COMFORT_HPA;
       updateCalibrationSafety();
       renderLearnTiles();
-      setCalibrationFeedback('Calibrazione rimossa: obiettivi standard.', 'ok');
+      setCalibrationFeedback(`Calibrazione rimossa: ora vale lo standard, ${REFERENCE_COMFORT_HPA}\u00a0hPa.`, 'ok');
     }
 
     function setTab(tabId, { focusButton = false } = {}) {
@@ -2952,7 +2954,7 @@
     document.getElementById('btnCalibrate').addEventListener('click', openCalibration);
     document.getElementById('btnCloseCalibration').addEventListener('click', closeCalibration);
     document.getElementById('btnSaveCalibration').addEventListener('click', saveCalibration);
-    document.getElementById('btnRemoveCalibration').addEventListener('click', removeCalibration);
+    btnRemoveCalibration.addEventListener('click', removeCalibration);
     btnCalibrationMeasure.addEventListener('click', startCalibrationMeasure);
     calibrationInput.addEventListener('input', updateCalibrationSafety);
     calibrationModal.addEventListener('click', event => {
