@@ -554,8 +554,8 @@
       'pulses':    { target: 60, tolerance: 5, count: 12, firstInterval: 2.5, lastInterval: 1.2, timing: 0.3, release: 5 },
       'effort':    { low: 10, high: 20, tolerance: 3, count: 6, hold: 3, rest: 3, settle: 1.5, penalty: 10 },
       'blind':     { start: 20, increment: 20, maximum: 60, interval: 4, rise: 1, hold: 1.5, fall: 1, rest: 4 },
-      'mouthfill': { target: 60, tolerance: 5, duration: 60, settle: 5, grace: 0.3 },
-      'dive':      { depth: 30, speed: 0.8, firstTen: 7, pressure: 60, timing: 0.5, release: 5 }
+      'mouthfill': { target: 60, tolerance: 5, duration: 60, settle: 5, grace: 1 },
+      'dive':      { depth: 30, speed: 0.8, firstTen: 7, ratio: null, pressure: 60, timing: 0.5, release: 5 }
     };
     const REFERENCE_COMFORT_HPA = 80;       // pressione comoda a cui corrispondono i valori sopra
     const COMFORT_RANGE_HPA = [30, 120];    // calibrazione minima e massima accettata
@@ -571,7 +571,7 @@
     const LEARN_RESULTS_STORAGE_KEY = 'manometro_learn_results_v1';
     const LEARN_CALIBRATION_STORAGE_KEY = 'manometro_learn_calibration_v1';
 
-    // kind: 'pressure' (riscalata e limitata), 'tolerance' (riscalata, min 2 hPa), 'count' (intero), 'plain'
+    // kind: 'pressure' (riscalata e limitata), 'tolerance' (riscalata, min 2 hPa), 'count' (intero), 'optional' (null = automatico), 'plain'
     const field = (key, label, kind = 'plain', min = 0.1, step = 0.1) => ({ key, label, kind, min, step });
     // Campi mostrati nella sezione chiusa "Impostazioni avanzate"
     const advanced = item => ({ ...item, advanced: true });
@@ -580,9 +580,9 @@
       field('increment', 'Incremento (hPa)', 'pressure', 0.1, 0.5),
       field('maximum', 'Picco massimo (hPa)', 'pressure', 0, 1),
       field('interval', 'Intervallo picchi (s)'),
-      field('rise', 'Salita (s)'),
-      field('hold', 'Mantenimento (s)', 'plain', 0),
-      field('fall', 'Discesa (s)')
+      advanced(field('rise', 'Salita (s)')),
+      advanced(field('hold', 'Mantenimento (s)', 'plain', 0)),
+      advanced(field('fall', 'Discesa (s)'))
     ];
 
     const LEARN_LEVELS = [
@@ -593,20 +593,21 @@
         fields: CURVE_FIELDS, check: checkCurveConfig, build: buildEqCheckRun
       },
       {
-        id: 'hold', title: 'Tenuta',
-        hint: 'Fermo dentro la fascia',
-        subtitle: 'Resta nella fascia per tre tenute sempre più lunghe, mentre la fascia si stringe.',
+        id: 'effort', title: 'Minimo sforzo',
+        hint: 'Poca pressione, senza eccessi',
+        subtitle: 'Raggiungi pressioni basse con delicatezza. Superare la fascia costa punti.',
         fields: [
-          field('target', 'Obiettivo (hPa)', 'pressure', 1, 1),
-          field('firstTolerance', 'Fascia iniziale (± hPa)', 'tolerance', 0.5, 0.5),
-          field('lastTolerance', 'Fascia finale (± hPa)', 'tolerance', 0.5, 0.5),
-          field('hold1', 'Tenuta 1 (s)', 'plain', 1, 1),
-          field('hold2', 'Tenuta 2 (s)', 'plain', 1, 1),
-          field('hold3', 'Tenuta 3 (s)', 'plain', 1, 1),
-          field('rest', 'Recupero (s)', 'plain', 1, 0.5),
-          field('settle', 'Tempo per salire (s)', 'plain', 0, 0.5)
+          field('low', 'Obiettivo minimo (hPa)', 'pressure', 1, 1),
+          field('high', 'Obiettivo massimo (hPa)', 'pressure', 1, 1),
+          advanced(field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5)),
+          field('count', 'Ripetizioni', 'count', 1, 1),
+          field('hold', 'Mantenimento (s)', 'plain', 0.5, 0.5),
+          advanced(field('rest', 'Recupero (s)', 'plain', 1, 0.5)),
+          advanced(field('settle', 'Tempo per salire (s)', 'plain', 0, 0.5)),
+          advanced(field('penalty', 'Penalità (punti per hPa)', 'plain', 0, 1))
         ],
-        build: buildHoldRun
+        check: c => c.high < c.low ? 'L’obiettivo massimo deve essere ≥ del minimo.' : '',
+        build: buildEffortRun
       },
       {
         id: 'pulses', title: 'Impulsi rapidi',
@@ -614,39 +615,38 @@
         subtitle: 'Impulsi brevi e precisi a ritmo crescente. Tra uno e l’altro rilascia del tutto.',
         fields: [
           field('target', 'Obiettivo (hPa)', 'pressure', 1, 1),
-          field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5),
+          advanced(field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5)),
           field('count', 'Numero impulsi', 'count', 2, 1),
           field('firstInterval', 'Ritmo iniziale (s)'),
           field('lastInterval', 'Ritmo finale (s)'),
-          field('timing', 'Tolleranza tempo (± s)', 'plain', 0.05, 0.05),
-          field('release', 'Rilascio sotto (hPa)', 'plain', 0.5, 0.5)
+          advanced(field('timing', 'Tolleranza tempo (± s)', 'plain', 0.05, 0.05)),
+          advanced(field('release', 'Rilascio sotto (hPa)', 'plain', 0.5, 0.5))
         ],
         check: c => c.release >= c.target ? 'Il rilascio deve essere più basso dell’obiettivo.'
           : c.timing * 2 > Math.min(c.firstInterval, c.lastInterval) ? 'La tolleranza sul tempo è troppo ampia per questo ritmo.' : '',
         build: buildPulsesRun
       },
       {
-        id: 'effort', title: 'Minimo sforzo',
-        hint: 'Poca pressione, senza eccessi',
-        subtitle: 'Raggiungi pressioni basse con delicatezza. Superare la fascia costa punti.',
+        id: 'hold', title: 'Tenuta',
+        hint: 'Fermo dentro la fascia',
+        subtitle: 'Resta nella fascia per tre tenute sempre più lunghe, mentre la fascia si stringe.',
         fields: [
-          field('low', 'Obiettivo minimo (hPa)', 'pressure', 1, 1),
-          field('high', 'Obiettivo massimo (hPa)', 'pressure', 1, 1),
-          field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5),
-          field('count', 'Ripetizioni', 'count', 1, 1),
-          field('hold', 'Mantenimento (s)', 'plain', 0.5, 0.5),
-          field('rest', 'Recupero (s)', 'plain', 1, 0.5),
-          field('settle', 'Tempo per salire (s)', 'plain', 0, 0.5),
-          field('penalty', 'Penalità (punti per hPa)', 'plain', 0, 1)
+          field('target', 'Obiettivo (hPa)', 'pressure', 1, 1),
+          advanced(field('firstTolerance', 'Fascia iniziale (± hPa)', 'tolerance', 0.5, 0.5)),
+          advanced(field('lastTolerance', 'Fascia finale (± hPa)', 'tolerance', 0.5, 0.5)),
+          field('hold1', 'Tenuta 1 (s)', 'plain', 1, 1),
+          field('hold2', 'Tenuta 2 (s)', 'plain', 1, 1),
+          field('hold3', 'Tenuta 3 (s)', 'plain', 1, 1),
+          advanced(field('rest', 'Recupero (s)', 'plain', 1, 0.5)),
+          advanced(field('settle', 'Tempo per salire (s)', 'plain', 0, 0.5))
         ],
-        check: c => c.high < c.low ? 'L’obiettivo massimo deve essere ≥ del minimo.' : '',
-        build: buildEffortRun
+        build: buildHoldRun
       },
       {
         id: 'blind', title: 'Alla cieca',
         hint: 'La stessa curva, senza vederla',
         subtitle: 'Prima segui la curva vedendo la tua pressione, poi ripetila senza vederla.',
-        fields: [...CURVE_FIELDS, field('rest', 'Pausa tra i due giri (s)', 'plain', 1, 0.5)],
+        fields: [...CURVE_FIELDS, advanced(field('rest', 'Pausa tra i due giri (s)', 'plain', 1, 0.5))],
         check: checkCurveConfig, build: buildBlindRun
       },
       {
@@ -655,10 +655,10 @@
         subtitle: 'Mantieni la carica a pressione costante. Il tempo si ferma al primo calo.',
         fields: [
           field('target', 'Obiettivo (hPa)', 'pressure', 1, 1),
-          field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5),
+          advanced(field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5)),
           field('duration', 'Durata (s)', 'plain', 5, 5),
-          field('settle', 'Tempo per salire (s)', 'plain', 1, 0.5),
-          field('grace', 'Calo tollerato (s)', 'plain', 0, 0.1)
+          advanced(field('settle', 'Tempo per salire (s)', 'plain', 1, 0.5)),
+          advanced(field('grace', 'Calo tollerato (s)', 'plain', 0, 0.1))
         ],
         build: buildMouthfillRun
       },
@@ -670,11 +670,12 @@
           field('depth', 'Profondità (m)', 'plain', 2, 1),
           field('speed', 'Velocità (m/s)', 'plain', 0.2, 0.1),
           field('firstTen', 'Compensazioni nei primi 10 m', 'count', 1, 1),
+          advanced(field('ratio', 'Pressione in più a ogni compensazione (%)', 'optional', 3, 0.1)),
           field('pressure', 'Pressione minima (hPa)', 'pressure', 1, 1),
           advanced(field('timing', 'Tolleranza tempo (± s)', 'plain', 0.05, 0.05)),
           advanced(field('release', 'Rilascio sotto (hPa)', 'plain', 0.5, 0.5))
         ],
-        migrate: migrateDiveSettings, check: checkDiveConfig, build: buildDiveRun
+        migrate: migrateDiveSettings, sync: syncDiveInputs, check: checkDiveConfig, build: buildDiveRun
       }
     ].map((level, index) => ({ ...level, number: index + 1 }));
 
@@ -1158,6 +1159,7 @@
     function validateLevelConfig(level, config) {
       for (const { key, label, kind, min } of level.fields) {
         const value = config[key];
+        if (kind === 'optional' && value === null) continue;
         if (!Number.isFinite(value)) return `${label}: inserisci un numero valido.`;
         if (value < min) return `${label}: il minimo è ${min}.`;
         if (kind === 'count' && (!Number.isInteger(value) || value > 100)) return `${label}: usa un numero intero fino a 100.`;
@@ -1295,8 +1297,10 @@
         input.min = min;
         input.step = step;
         input.dataset.key = key;
-        input.value = String(config[key]);
+        input.value = config[key] ?? '';
+        input.addEventListener('change', () => level.sync && level.sync(key, true));
         input.addEventListener('input', () => {
+          if (level.sync) level.sync(key);
           const draft = readSettingsDraft(level);
           const error = validateLevelConfig(level, draft);
           setSettingsFeedback(error, error ? 'error' : '');
@@ -1306,14 +1310,20 @@
         (isAdvanced ? advancedGrid : container).appendChild(wrapper);
       }
       if (advancedGrid.children.length) container.appendChild(advancedSection);
+      if (level.sync) level.sync(config.ratio === null ? 'firstTen' : 'ratio');
       showSafetyNote('learnSettingsSafety', highestTarget(level, config));
+    }
+
+    function settingsInput(key) {
+      return document.querySelector(`#learnSettingsFields [data-key="${key}"]`);
     }
 
     function readSettingsDraft(level) {
       const config = {};
-      for (const { key } of level.fields) {
-        const raw = document.querySelector(`#learnSettingsFields [data-key="${key}"]`).value;
-        config[key] = raw.trim() === '' ? NaN : Number(raw);
+      for (const { key, kind } of level.fields) {
+        const { value, dataset } = settingsInput(key);
+        if (kind === 'optional' && (dataset.auto || value.trim() === '')) config[key] = null;
+        else config[key] = value.trim() === '' ? NaN : Number(value);
       }
       return config;
     }
@@ -1346,6 +1356,8 @@
       const error = validateLevelConfig(level, config);
       if (error) {
         setSettingsFeedback(error, 'error');
+        const advancedSection = document.querySelector('#learnSettingsFields details');
+        if (advancedSection) advancedSection.open = true; // the value to fix may be in there
         return;
       }
       const all = readStoredObject(LEARN_SETTINGS_STORAGE_KEY);
@@ -2106,24 +2118,51 @@
 
     // Each equalization follows the same relative rise in ambient pressure. The first 10 m
     // double it (1 to 2 bar), so N equalizations there mean a rise of 2^(1/N) each.
+    // An explicit percentage (ratio) wins over N.
     function diveCues(config) {
       const cues = [];
+      const perTen = config.ratio === null ? config.firstTen : equalizationsPerDoubling(config.ratio);
       while (cues.length < 1000) {
-        const depth = 10 * (2 ** ((cues.length + 1) / config.firstTen) - 1);
+        const depth = 10 * (2 ** ((cues.length + 1) / perTen) - 1);
         if (depth > config.depth) break;
         cues.push({ depth, time: LEAD_IN_S + depth / config.speed });
       }
       return cues;
     }
 
-    // Settings saved before 'firstTen' held the pressure rise per equalization, in percent
+    function equalizationsPerDoubling(ratio) {
+      return Math.LN2 / Math.log(1 + ratio / 100);
+    }
+
+    function wholeEqualizations(ratio) {
+      return Math.max(1, Math.floor(equalizationsPerDoubling(ratio) + EPS));
+    }
+
+    // Settings saved before 'firstTen' only had the percentage: it stays in charge
     function migrateDiveSettings(saved) {
-      if (saved.firstTen !== undefined || !(saved.ratio > 0)) return saved;
-      return { ...saved, firstTen: Math.max(1, Math.round(Math.LN2 / Math.log(1 + saved.ratio / 100))) };
+      return saved.firstTen !== undefined || !(saved.ratio > 0) ? saved
+        : { ...saved, firstTen: wholeEqualizations(saved.ratio) };
+    }
+
+    // The two inputs describe the same thing: the one edited last drives the other
+    function syncDiveInputs(edited, committed = false) {
+      const count = settingsInput('firstTen');
+      const ratio = settingsInput('ratio');
+      if (edited === 'ratio' && ratio.value.trim() !== '') {
+        if (committed) return;
+        delete ratio.dataset.auto;
+        if (Number(ratio.value) >= 3 && Number(ratio.value) <= 100) count.value = wholeEqualizations(Number(ratio.value));
+      } else if (edited === 'firstTen' ? !committed : edited === 'ratio' && committed) {
+        // An emptied percentage goes back to the automatic value once the user leaves the field
+        ratio.dataset.auto = 'true';
+        const value = Number(count.value);
+        ratio.value = value >= 1 ? roundFloat(Math.round((2 ** (1 / value) - 1) * 1000) / 10) : '';
+      }
     }
 
     function checkDiveConfig(config) {
       if (config.release >= config.pressure) return 'Il rilascio deve essere più basso della pressione minima.';
+      if (config.ratio > 100) return 'Pressione in più a ogni compensazione (%): il massimo è 100.';
       const cues = diveCues(config);
       if (!cues.length) return 'Profondità troppo bassa: nessuna compensazione da fare.';
       if (cues.length < 2 || cues[1].time - cues[0].time >= 2 * config.timing) return '';
