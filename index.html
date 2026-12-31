@@ -1779,10 +1779,8 @@
 
       if (learningRunning && activeLearningRun) {
         const sampleTime = (now - activeLearningRun.startedAt) / 1000;
-        if (sampleTime >= 0) {
-          activeLearningRun.samples.push({ time: sampleTime, value: hPa });
-          activeLearningRun.receivedLiveSample = true;
-        }
+        activeLearningRun.samples.push({ time: sampleTime, value: hPa });
+        activeLearningRun.receivedLiveSample = true;
         const safetyStop = safetyStopFor(activeLearningRun.level, activeLearningRun.config);
         if (hPa >= safetyStop) {
           stopLearning(`Interrotto: hai superato ${safetyStop} hPa. Riparti con meno forza e fermati se senti dolore.`);
@@ -1845,8 +1843,13 @@
     // ── Level runs ──
     // Each build* returns: duration, maxTarget, phase(t), score(samples) and, optionally,
     // target(t) (curve), zones (bands/cues), hiddenFrom (blind part), isOver(samples, t),
-    // leadIn (quiet seconds before the first effort; startLearning tops them up to LEAD_IN_S)
+    // leadIn (quiet seconds before the first effort; leadInStart tops them up to LEAD_IN_S)
     // and for the dive depthAt(t), timeAt(depth), maxDepth and bottomTime.
+    // Time the cursor starts from: negative when the model has less than LEAD_IN_S of its own
+    function leadInStart(model) {
+      return Math.min(0, (model.leadIn || 0) - LEAD_IN_S);
+    }
+
     function checkCurveConfig(config) {
       if (config.maximum < config.start) return 'Il picco massimo deve essere ≥ del primo picco.';
       if (config.rise + config.hold + config.fall > config.interval + EPS) {
@@ -1932,7 +1935,6 @@
         hiddenFrom: first + lap,
         target,
         phase: time => {
-          if (time < first) return `Preparati · ${secondsLeft(first, time)}`;
           if (time < first + lap) return `Giro 1, guarda la linea · ${learningPhaseAt(time - first, config, peaks)}`;
           if (time < second) return `Ora alla cieca · si parte tra ${secondsLeft(second, time)}`;
           return `Alla cieca · ${learningPhaseAt(time - second, config, peaks)}`;
@@ -2037,7 +2039,6 @@
         phase: time => {
           const next = beats.findIndex(beat => time <= beat + config.timing);
           if (next < 0) return 'Rilascia';
-          if (time < LEAD_IN_S) return `Preparati · ${secondsLeft(LEAD_IN_S, time)}`;
           return `${time >= beats[next] - config.timing ? 'Ora' : 'Rilascia'} · Impulso ${next + 1} di ${beats.length} a ${config.target} hPa`;
         },
         score: samples => {
@@ -2145,7 +2146,6 @@
         depthAt,
         zones: cues.map(cue => ({ from: cue.time - config.timing, to: cue.time + config.timing, low: config.pressure, high: Infinity, cue: true })),
         phase: time => {
-          if (time < LEAD_IN_S - config.timing) return `Preparati · ${secondsLeft(LEAD_IN_S, time)}`;
           const now = cues.some(cue => Math.abs(time - cue.time) <= config.timing);
           const next = Math.min(cues.length, cues.filter(cue => cue.time + config.timing < time).length + 1);
           return `${now ? 'Compensa ora' : 'Rilascia'} · ${depthAt(time).toFixed(0)} m, segnale ${next} di ${cues.length}`;
@@ -2210,13 +2210,13 @@
       if (learningFrameRequest) cancelAnimationFrame(learningFrameRequest);
       const config = getLevelConfig(level);
       const model = level.build(config);
-      const preparation = Math.max(0, LEAD_IN_S - (model.leadIn || 0));
+      const start = leadInStart(model);
       activeLearningRun = {
         level,
         config,
         model,
-        startedAt: performance.now() + preparation * 1000, // time 0 of the exercise
-        samples: hasPressureReading && !preparation ? [{ time: 0, value: currentPressure }] : [],
+        startedAt: performance.now() - start * 1000, // time 0 of the exercise
+        samples: hasPressureReading ? [{ time: start, value: currentPressure }] : [],
         receivedLiveSample: false
       };
       lastCompletedSamples = [];
@@ -2269,7 +2269,7 @@
         return;
       }
       updateLivePressureBadges();
-      setLearningStatus(elapsed < 0 ? `Preparati · ${secondsLeft(model.leadIn || 0, elapsed)}` : model.phase(elapsed));
+      setLearningStatus(elapsed < (model.leadIn || 0) ? 'Preparati · Segui il cursore che scende.' : model.phase(elapsed));
       drawLearning();
       learningFrameRequest = requestAnimationFrame(updateLearning);
     }
@@ -2341,8 +2341,9 @@
       const run = activeLearningRun;
       const model = run ? run.model : level.build(getLevelConfig(level));
       const { duration } = model;
-      const elapsed = run ? Math.max(0, Math.min((performance.now() - run.startedAt) / 1000, duration))
-        : lastCompletedSamples.length ? lastCompletedSamples[lastCompletedSamples.length - 1].time : 0;
+      const start = leadInStart(model);
+      const elapsed = run ? Math.max(start, Math.min((performance.now() - run.startedAt) / 1000, duration))
+        : lastCompletedSamples.length ? lastCompletedSamples[lastCompletedSamples.length - 1].time : start;
       const hidden = isPressureHidden();
       // In the blind part neither the line nor the scale may give the pressure away
       const samples = !run ? lastCompletedSamples
@@ -2360,7 +2361,7 @@
       const plotHeight = height - top - 30;
       if (plotWidth <= 0 || plotHeight <= 0) return;
       const x = pressure => left + Math.max(0, pressure) / max * plotWidth;
-      const y = time => top + Math.max(0, Math.min(time, duration)) / duration * plotHeight;
+      const y = time => top + (Math.max(start, Math.min(time, duration)) - start) / (duration - start) * plotHeight;
 
       drawSea(ctx, width, height);
       ctx.font = CANVAS_FONT;
@@ -2391,7 +2392,7 @@
       // Target curve
       if (model.target) {
         ctx.beginPath();
-        ctx.moveTo(x(0), y(0));
+        ctx.moveTo(x(0), y(start));
         const steps = Math.max(200, Math.ceil(plotHeight * 2));
         for (let i = 0; i <= steps; i++) {
           const time = duration * i / steps;
@@ -2410,8 +2411,8 @@
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
-      const total = model.depthAt ? model.maxDepth : duration;
-      const labelY = value => y(model.depthAt ? model.timeAt(value) : value);
+      const total = model.depthAt ? model.maxDepth : duration - start;
+      const labelY = value => y(model.depthAt ? model.timeAt(value) : value + start);
       const step = Math.max(1, niceStep(total / Math.max(2, plotHeight / 60)));
       for (let value = step; value <= total + EPS; value += step) {
         if (model.depthAt && plotHeight - labelY(value) + top < 30) continue; // the bottom has its own label
