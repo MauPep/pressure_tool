@@ -1231,7 +1231,7 @@
       }
       const comfort = getComfortPressure();
       document.getElementById('calibrationLabel').textContent = comfort
-        ? `Pressione comoda: ${comfort} hPa` : `Pressione comoda: ${REFERENCE_COMFORT_HPA} hPa (standard)`;
+        ? `Esercizi adattati alla tua pressione (${comfort}\u00a0hPa)` : 'Adatta gli esercizi alla tua pressione';
     }
 
     function updateLevelBestLine() {
