@@ -39,6 +39,8 @@ Tutti i valori di fabbrica sono in `LEVEL_NUMBERS`, all'inizio dello script in `
 
 Le pressioni sono riferite a una pressione comoda di `REFERENCE_COMFORT_HPA`. Chi ha salvato impostazioni proprie continua a usare quelle finché non ripristina i valori di fabbrica. Il record vale solo per le impostazioni con cui è stato ottenuto.
 
+Nella `Simulazione tuffo`, `firstTen` è il numero di compensazioni nei primi 10 metri. Lì la pressione ambiente raddoppia (da 1 a 2 bar), quindi ogni compensazione corrisponde a un aumento di `2^(1/firstTen) − 1`: con 7 circa il 10,4%. Lo stesso aumento vale fino al fondo.
+
 ## Stile grafico
 
 I colori dell'interfaccia sono le variabili in `:root`. I colori dei grafici, il mare, il cavo e i personaggi (`ART`) sono nella sezione `Disegno` dello script.

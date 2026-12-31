@@ -305,6 +305,8 @@
     .settings-dialog h3 { font: 600 28px/1.05 var(--display); }
     .settings-dialog .icon-btn { margin-right: -12px; }
     .settings-note { font-size: 15px; }
+    .settings-advanced { grid-column: 1 / -1; }
+    .settings-advanced summary { padding: 12px 0; font-weight: 600; cursor: pointer; }
     .settings-feedback { min-height: 21px; font-size: 15px; font-weight: 600; }
     .settings-feedback.error { color: var(--error); }
     .settings-feedback.ok { color: var(--ok); }
@@ -549,7 +551,7 @@
       'effort':    { low: 10, high: 20, tolerance: 3, count: 6, hold: 3, rest: 3, settle: 1.5, penalty: 10 },
       'blind':     { start: 20, increment: 20, maximum: 60, interval: 4, rise: 1, hold: 1.5, fall: 1, rest: 4 },
       'mouthfill': { target: 60, tolerance: 5, duration: 60, settle: 5, grace: 0.3 },
-      'dive':      { depth: 30, speed: 1, ratio: 10, pressure: 60, timing: 0.5, release: 5 }
+      'dive':      { depth: 30, speed: 0.8, firstTen: 7, pressure: 60, timing: 0.5, release: 5 }
     };
     const REFERENCE_COMFORT_HPA = 80;       // pressione comoda a cui corrispondono i valori sopra
     const COMFORT_RANGE_HPA = [30, 100];    // calibrazione minima e massima accettata
@@ -565,6 +567,8 @@
 
     // kind: 'pressure' (riscalata e limitata), 'tolerance' (riscalata, min 2 hPa), 'count' (intero), 'plain'
     const field = (key, label, kind = 'plain', min = 0.1, step = 0.1) => ({ key, label, kind, min, step });
+    // Campi mostrati nella sezione chiusa "Impostazioni avanzate"
+    const advanced = item => ({ ...item, advanced: true });
     const CURVE_FIELDS = [
       field('start', 'Primo picco (hPa)', 'pressure', 0, 1),
       field('increment', 'Incremento (hPa)', 'pressure', 0.1, 0.5),
@@ -659,12 +663,12 @@
         fields: [
           field('depth', 'Profondità (m)', 'plain', 2, 1),
           field('speed', 'Velocità (m/s)', 'plain', 0.2, 0.1),
-          field('ratio', 'Compensa ogni +% pressione', 'plain', 3, 1),
+          field('firstTen', 'Compensazioni nei primi 10 m', 'count', 1, 1),
           field('pressure', 'Pressione minima (hPa)', 'pressure', 1, 1),
-          field('timing', 'Tolleranza tempo (± s)', 'plain', 0.05, 0.05),
-          field('release', 'Rilascio sotto (hPa)', 'plain', 0.5, 0.5)
+          advanced(field('timing', 'Tolleranza tempo (± s)', 'plain', 0.05, 0.05)),
+          advanced(field('release', 'Rilascio sotto (hPa)', 'plain', 0.5, 0.5))
         ],
-        check: checkDiveConfig, build: buildDiveRun
+        migrate: migrateDiveSettings, check: checkDiveConfig, build: buildDiveRun
       }
     ].map((level, index) => ({ ...level, number: index + 1 }));
 
@@ -1145,8 +1149,9 @@
 
     function getLevelConfig(level) {
       const factory = factoryConfig(level);
-      const saved = readStoredObject(LEARN_SETTINGS_STORAGE_KEY)[level.id];
-      if (!saved || typeof saved !== 'object') return factory;
+      const stored = readStoredObject(LEARN_SETTINGS_STORAGE_KEY)[level.id];
+      if (!stored || typeof stored !== 'object') return factory;
+      const saved = level.migrate ? level.migrate(stored) : stored;
       const config = {};
       for (const { key } of level.fields) config[key] = saved[key] ?? factory[key];
       return validateLevelConfig(level, config) ? factory : config;
@@ -1250,7 +1255,14 @@
     function renderSettingsFields(level, config) {
       const container = document.getElementById('learnSettingsFields');
       container.innerHTML = '';
-      for (const { key, label, min, step } of level.fields) {
+      const advancedSection = document.createElement('details');
+      advancedSection.className = 'settings-advanced';
+      const summary = document.createElement('summary');
+      summary.textContent = 'Impostazioni avanzate';
+      const advancedGrid = document.createElement('div');
+      advancedGrid.className = 'field-grid';
+      advancedSection.append(summary, advancedGrid);
+      for (const { key, label, min, step, advanced: isAdvanced } of level.fields) {
         const wrapper = document.createElement('label');
         wrapper.textContent = label;
         const input = document.createElement('input');
@@ -1265,8 +1277,9 @@
           setSettingsFeedback(error, error ? 'error' : '');
         });
         wrapper.appendChild(input);
-        container.appendChild(wrapper);
+        (isAdvanced ? advancedGrid : container).appendChild(wrapper);
       }
+      if (advancedGrid.children.length) container.appendChild(advancedSection);
     }
 
     function readSettingsDraft(level) {
@@ -2045,30 +2058,39 @@
       };
     }
 
-    // A fixed relative rise in ambient pressure needs more depth the deeper you are
+    // Each equalization follows the same relative rise in ambient pressure. The first 10 m
+    // double it (1 to 2 bar), so N equalizations there mean a rise of 2^(1/N) each.
     function diveCues(config) {
       const cues = [];
-      let depth = 0;
-      while (cues.length < 200) {
-        depth = (10 + depth) * (1 + config.ratio / 100) - 10;
+      while (cues.length < 1000) {
+        const depth = 10 * (2 ** ((cues.length + 1) / config.firstTen) - 1);
         if (depth > config.depth) break;
         cues.push({ depth, time: LEAD_IN_S + depth / config.speed });
       }
       return cues;
     }
 
+    // Settings saved before 'firstTen' held the pressure rise per equalization, in percent
+    function migrateDiveSettings(saved) {
+      if (saved.firstTen !== undefined || !(saved.ratio > 0)) return saved;
+      return { ...saved, firstTen: Math.max(1, Math.round(Math.LN2 / Math.log(1 + saved.ratio / 100))) };
+    }
+
     function checkDiveConfig(config) {
       if (config.release >= config.pressure) return 'Il rilascio deve essere più basso della pressione minima.';
       const cues = diveCues(config);
       if (!cues.length) return 'Profondità troppo bassa: nessuna compensazione da fare.';
-      return cues.length > 1 && cues[1].time - cues[0].time < 2 * config.timing
-        ? 'La tolleranza sul tempo è troppo ampia per segnali così ravvicinati.' : '';
+      if (cues.length < 2 || cues[1].time - cues[0].time >= 2 * config.timing) return '';
+      const maxTiming = Math.floor((cues[1].time - cues[0].time) / 2 * 20) / 20;
+      return maxTiming >= 0.05
+        ? `Segnali molto ravvicinati: in Impostazioni avanzate porta la tolleranza tempo a ${String(maxTiming).replace('.', ',')} s o meno.`
+        : 'Segnali troppo ravvicinati: riduci le compensazioni o la velocità.';
     }
 
     function buildDiveRun(config) {
       const cues = diveCues(config);
       const bottom = LEAD_IN_S + config.depth / config.speed;
-      const duration = bottom + 1.5;
+      const duration = bottom + Math.max(1.5, config.timing);
       const depthAt = time => Math.max(0, Math.min(config.depth, (time - LEAD_IN_S) * config.speed));
       return {
         duration,
