@@ -239,6 +239,7 @@
     .level-hint { grid-column: 1; font-size: 15px; line-height: 1.25; }
     .level-score { grid-area: 1 / 2 / 3 / 3; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
     .safety-note { font-size: 15px; }
+    .safety-note.high { padding: 10px 12px; border-left: 6px solid var(--error); background: #fff; font-weight: 600; }
     #learnTilesView > .safety-note { padding: 14px var(--gutter); }
 
     /* Exercise */
@@ -437,9 +438,9 @@
             <button id="btnLearningStop" type="button" class="solid" hidden>Interrompi</button>
           </div>
           <div class="level-notes">
+            <p id="levelSafety" class="safety-note"></p>
             <p id="levelBest"></p>
             <p id="exerciseDescription"></p>
-            <p>Fermati se senti dolore.</p>
           </div>
         </div>
       </section>
@@ -478,6 +479,7 @@
         </div>
         <div class="level-notes">
           <p id="gameDescription"></p>
+          <p class="safety-note">Non forzare mai: se senti dolore o fastidio alle orecchie, fermati.</p>
         </div>
       </section>
     </main>
@@ -498,6 +500,7 @@
       <p class="settings-note">Le modifiche vengono salvate solo su questo browser/dispositivo.</p>
 
       <div id="learnSettingsFields" class="field-grid"></div>
+      <p id="learnSettingsSafety" class="safety-note"></p>
 
       <div id="learnSettingsFeedback" class="settings-feedback" aria-live="polite"></div>
 
@@ -521,6 +524,7 @@
         </label>
         <button id="btnCalibrationMeasure" type="button" class="calibration-measure">Misura (10 s)</button>
       </div>
+      <p id="calibrationSafety" class="safety-note"></p>
       <div id="calibrationFeedback" class="settings-feedback" aria-live="polite"></div>
       <div class="settings-actions">
         <button id="btnRemoveCalibration" type="button" >Usa standard</button>
@@ -554,12 +558,14 @@
       'dive':      { depth: 30, speed: 0.8, firstTen: 7, pressure: 60, timing: 0.5, release: 5 }
     };
     const REFERENCE_COMFORT_HPA = 80;       // pressione comoda a cui corrispondono i valori sopra
-    const COMFORT_RANGE_HPA = [30, 100];    // calibrazione minima e massima accettata
-    const MAX_TARGET_HPA = 100;             // nessun obiettivo può superare questo valore
-    const SAFETY_STOP_HPA = 120;            // oltre questa pressione l'esercizio si interrompe
+    const COMFORT_RANGE_HPA = [30, 120];    // calibrazione minima e massima accettata
+    const MAX_TARGET_HPA = 120;             // nessun obiettivo può superare questo valore
+    const HIGH_PRESSURE_HPA = 100;          // oltre questo valore l'avviso di sicurezza è rafforzato
+    const SAFETY_STOP_HPA = 120;            // oltre questa pressione l'esercizio si interrompe...
+    const SAFETY_STOP_MARGIN_HPA = 20;      // ...o a questo margine sopra l'obiettivo, se è più alto
     const UNLOCK_PERCENT = 0;               // 0 = tutti i livelli aperti; 75 = serve il 75% nel precedente
     const PULSE_WEIGHTS = { accuracy: 0.4, timing: 0.3, release: 0.3 };
-    const LEAD_IN_S = 3;                    // secondi di preparazione prima dell'esercizio
+    const LEAD_IN_S = 5;                    // secondi minimi tra Inizia e l'inizio dell'esercizio
     // ───────────────────────────────────────────────────────────────────────────────
 
     const LEARN_RESULTS_STORAGE_KEY = 'manometro_learn_results_v1';
@@ -687,7 +693,7 @@
     const GAME_PIPE_WIDTH = 48;
     const GAME_PIPE_MARGIN = 26;
     const GAME_FISH_RADIUS = 18;
-    const GAME_INTRO_DURATION = 3;
+    const GAME_INTRO_DURATION = 5; // secondi tra Gioca e il via
 
     const TABS = [
       { id: 'pressure', button: document.getElementById('tabBtnPressure'), panel: document.getElementById('panelPressure') },
@@ -1132,6 +1138,23 @@
       return config;
     }
 
+    function highestTarget(level, config) {
+      return Math.max(0, ...level.fields.filter(item => item.kind === 'pressure').map(item => config[item.key]).filter(Number.isFinite));
+    }
+
+    function safetyStopFor(level, config) {
+      return Math.max(SAFETY_STOP_HPA, highestTarget(level, config) + SAFETY_STOP_MARGIN_HPA);
+    }
+
+    function showSafetyNote(id, pressure) {
+      const high = pressure > HIGH_PRESSURE_HPA;
+      const note = document.getElementById(id);
+      note.classList.toggle('high', high);
+      note.textContent = high
+        ? `Attenzione: oltre ${HIGH_PRESSURE_HPA} hPa una compensazione forzata può danneggiare l’orecchio. Fermati subito se senti dolore, vertigini o fischi.`
+        : 'Non forzare mai: se senti dolore o fastidio alle orecchie, fermati.';
+    }
+
     function validateLevelConfig(level, config) {
       for (const { key, label, kind, min } of level.fields) {
         const value = config[key];
@@ -1214,6 +1237,7 @@
     function updateLevelBestLine() {
       const level = getActiveLevel();
       if (!level) return;
+      showSafetyNote('levelSafety', highestTarget(level, getLevelConfig(level)));
       const best = getLevelBest(level);
       document.getElementById('levelBest').textContent = best
         ? `Record con queste impostazioni: ${best.short}`
@@ -1273,13 +1297,16 @@
         input.dataset.key = key;
         input.value = String(config[key]);
         input.addEventListener('input', () => {
-          const error = validateLevelConfig(level, readSettingsDraft(level));
+          const draft = readSettingsDraft(level);
+          const error = validateLevelConfig(level, draft);
           setSettingsFeedback(error, error ? 'error' : '');
+          showSafetyNote('learnSettingsSafety', highestTarget(level, draft));
         });
         wrapper.appendChild(input);
         (isAdvanced ? advancedGrid : container).appendChild(wrapper);
       }
       if (advancedGrid.children.length) container.appendChild(advancedSection);
+      showSafetyNote('learnSettingsSafety', highestTarget(level, config));
     }
 
     function readSettingsDraft(level) {
@@ -1355,8 +1382,13 @@
       el.className = 'settings-feedback' + (kind ? ` ${kind}` : '');
     }
 
+    function updateCalibrationSafety() {
+      showSafetyNote('calibrationSafety', Number(calibrationInput.value));
+    }
+
     function openCalibration() {
       calibrationInput.value = getComfortPressure() ?? '';
+      updateCalibrationSafety();
       setCalibrationFeedback('');
       calibrationModal.hidden = false;
       btnCalibrationMeasure.focus();
@@ -1399,6 +1431,7 @@
         const [low, high] = COMFORT_RANGE_HPA;
         const clamped = Math.round(Math.max(low, Math.min(high, comfort)));
         calibrationInput.value = clamped;
+        updateCalibrationSafety();
         setCalibrationFeedback(clamped === Math.round(comfort)
           ? `Misurati ${clamped} hPa. Premi Salva per usarli.`
           : `Misurati ${Math.round(comfort)} hPa: uso ${clamped}, il limite consentito.`, 'ok');
@@ -1435,6 +1468,7 @@
     function removeCalibration() {
       writeStoredObject(LEARN_CALIBRATION_STORAGE_KEY, {});
       calibrationInput.value = '';
+      updateCalibrationSafety();
       renderLearnTiles();
       setCalibrationFeedback('Calibrazione rimossa: obiettivi standard.', 'ok');
     }
@@ -1745,10 +1779,13 @@
 
       if (learningRunning && activeLearningRun) {
         const sampleTime = (now - activeLearningRun.startedAt) / 1000;
-        activeLearningRun.samples.push({ time: sampleTime, value: hPa });
-        activeLearningRun.receivedLiveSample = true;
-        if (hPa >= SAFETY_STOP_HPA) {
-          stopLearning(`Interrotto: hai superato ${SAFETY_STOP_HPA} hPa. Riparti con meno forza e fermati se senti dolore.`);
+        if (sampleTime >= 0) {
+          activeLearningRun.samples.push({ time: sampleTime, value: hPa });
+          activeLearningRun.receivedLiveSample = true;
+        }
+        const safetyStop = safetyStopFor(activeLearningRun.level, activeLearningRun.config);
+        if (hPa >= safetyStop) {
+          stopLearning(`Interrotto: hai superato ${safetyStop} hPa. Riparti con meno forza e fermati se senti dolore.`);
         }
       }
       if (calibrationSamples) calibrationSamples.push(hPa);
@@ -1808,6 +1845,7 @@
     // ── Level runs ──
     // Each build* returns: duration, maxTarget, phase(t), score(samples) and, optionally,
     // target(t) (curve), zones (bands/cues), hiddenFrom (blind part), isOver(samples, t),
+    // leadIn (quiet seconds before the first effort; startLearning tops them up to LEAD_IN_S)
     // and for the dive depthAt(t), timeAt(depth), maxDepth and bottomTime.
     function checkCurveConfig(config) {
       if (config.maximum < config.start) return 'Il picco massimo deve essere ≥ del primo picco.';
@@ -1889,6 +1927,7 @@
       };
       return {
         duration: second + lap,
+        leadIn: first,
         maxTarget: config.maximum,
         hiddenFrom: first + lap,
         target,
@@ -1937,6 +1976,7 @@
       const scored = zones.filter(zone => !zone.settle);
       return {
         duration: zones[zones.length - 1].to,
+        leadIn: config.rest,
         maxTarget: Math.max(...zones.map(zone => zone.high)),
         zones,
         phase: time => steadyPhase(zones, time),
@@ -1958,6 +1998,7 @@
       const scored = zones.filter(zone => !zone.settle);
       return {
         duration: zones[zones.length - 1].to,
+        leadIn: config.rest,
         maxTarget: config.high + config.tolerance,
         zones,
         phase: time => steadyPhase(zones, time),
@@ -1977,7 +2018,7 @@
     }
 
     function buildPulsesRun(config) {
-      const beats = [LEAD_IN_S];
+      const beats = [LEAD_IN_S + config.timing]; // the first window opens after the lead-in
       for (let i = 0; i < config.count - 1; i++) {
         const progress = config.count > 2 ? i / (config.count - 2) : 0;
         beats.push(beats[i] + config.firstInterval + (config.lastInterval - config.firstInterval) * progress);
@@ -1987,6 +2028,7 @@
       const closeness = (error, tolerance) => Math.max(0, Math.min(1, (3 * tolerance - Math.abs(error)) / (2 * tolerance)));
       return {
         duration,
+        leadIn: LEAD_IN_S,
         maxTarget: config.target + config.tolerance,
         zones: beats.map(beat => ({
           from: beat - config.timing, to: beat + config.timing,
@@ -1995,6 +2037,7 @@
         phase: time => {
           const next = beats.findIndex(beat => time <= beat + config.timing);
           if (next < 0) return 'Rilascia';
+          if (time < LEAD_IN_S) return `Preparati · ${secondsLeft(LEAD_IN_S, time)}`;
           return `${time >= beats[next] - config.timing ? 'Ora' : 'Rilascia'} · Impulso ${next + 1} di ${beats.length} a ${config.target} hPa`;
         },
         score: samples => {
@@ -2094,6 +2137,7 @@
       const depthAt = time => Math.max(0, Math.min(config.depth, (time - LEAD_IN_S) * config.speed));
       return {
         duration,
+        leadIn: LEAD_IN_S,
         maxTarget: config.pressure * 1.4,
         maxDepth: config.depth,
         bottomTime: bottom,
@@ -2165,12 +2209,14 @@
       }
       if (learningFrameRequest) cancelAnimationFrame(learningFrameRequest);
       const config = getLevelConfig(level);
+      const model = level.build(config);
+      const preparation = Math.max(0, LEAD_IN_S - (model.leadIn || 0));
       activeLearningRun = {
         level,
         config,
-        model: level.build(config),
-        startedAt: performance.now(),
-        samples: hasPressureReading ? [{ time: 0, value: currentPressure }] : [],
+        model,
+        startedAt: performance.now() + preparation * 1000, // time 0 of the exercise
+        samples: hasPressureReading && !preparation ? [{ time: 0, value: currentPressure }] : [],
         receivedLiveSample: false
       };
       lastCompletedSamples = [];
@@ -2223,7 +2269,7 @@
         return;
       }
       updateLivePressureBadges();
-      setLearningStatus(model.phase(elapsed));
+      setLearningStatus(elapsed < 0 ? `Preparati · ${secondsLeft(model.leadIn || 0, elapsed)}` : model.phase(elapsed));
       drawLearning();
       learningFrameRequest = requestAnimationFrame(updateLearning);
     }
@@ -2295,7 +2341,7 @@
       const run = activeLearningRun;
       const model = run ? run.model : level.build(getLevelConfig(level));
       const { duration } = model;
-      const elapsed = run ? Math.min((performance.now() - run.startedAt) / 1000, duration)
+      const elapsed = run ? Math.max(0, Math.min((performance.now() - run.startedAt) / 1000, duration))
         : lastCompletedSamples.length ? lastCompletedSamples[lastCompletedSamples.length - 1].time : 0;
       const hidden = isPressureHidden();
       // In the blind part neither the line nor the scale may give the pressure away
@@ -2522,7 +2568,7 @@
       gameLastFrame = 0;
       gameIntroRemaining = GAME_INTRO_DURATION;
       gameIntroDisplay = null;
-      document.getElementById('gameStatus').textContent = 'Preparati: il gioco parte tra 3 secondi.';
+      document.getElementById('gameStatus').textContent = `Preparati: il gioco parte tra ${GAME_INTRO_DURATION} secondi.`;
       btnGame.textContent = 'Ricomincia';
       gameFrameRequest = requestAnimationFrame(updateGame);
     }
@@ -2578,7 +2624,7 @@
         if (countdown !== gameIntroDisplay) {
           gameIntroDisplay = countdown;
           document.getElementById('gameStatus').textContent = countdown
-            ? `Preparati: il gioco parte tra ${countdown} secondi.`
+            ? `Preparati: il gioco parte tra ${countdown} second${countdown === 1 ? 'o' : 'i'}.`
             : gameDifficultyName === 'mouthfill'
               ? 'Via! Regola l’altezza mantenendo la pressione desiderata.'
               : `Via! Impulso da ${gameDifficulty.impulseThreshold} hPa per salire.`;
@@ -2907,6 +2953,7 @@
     document.getElementById('btnSaveCalibration').addEventListener('click', saveCalibration);
     document.getElementById('btnRemoveCalibration').addEventListener('click', removeCalibration);
     btnCalibrationMeasure.addEventListener('click', startCalibrationMeasure);
+    calibrationInput.addEventListener('input', updateCalibrationSafety);
     calibrationModal.addEventListener('click', event => {
       if (event.target === calibrationModal) closeCalibration();
     });

@@ -35,7 +35,7 @@ La ricerca BLE filtra i dispositivi che espongono `SERVICE_UUID` oppure hanno pr
 
 ## Modificare i numeri dei livelli
 
-Tutti i valori di fabbrica sono in `LEVEL_NUMBERS`, all'inizio dello script in `index.html`. Subito sotto ci sono i limiti di sicurezza (`MAX_TARGET_HPA`, `SAFETY_STOP_HPA`) e lo sblocco progressivo (`UNLOCK_PERCENT`: `0` = tutto aperto, `75` = serve il 75% nel livello precedente).
+Tutti i valori di fabbrica sono in `LEVEL_NUMBERS`, all'inizio dello script in `index.html`. Subito sotto ci sono i limiti di sicurezza (`MAX_TARGET_HPA`, `HIGH_PRESSURE_HPA` per l'avviso rafforzato, `SAFETY_STOP_HPA` e il suo margine) e lo sblocco progressivo (`UNLOCK_PERCENT`: `0` = tutto aperto, `75` = serve il 75% nel livello precedente).
 
 Le pressioni sono riferite a una pressione comoda di `REFERENCE_COMFORT_HPA`. Chi ha salvato impostazioni proprie continua a usare quelle finché non ripristina i valori di fabbrica. Il record vale solo per le impostazioni con cui è stato ottenuto.
 
