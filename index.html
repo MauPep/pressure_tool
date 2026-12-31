@@ -239,6 +239,7 @@
     .level-hint { grid-column: 1; font-size: 15px; line-height: 1.25; }
     .level-score { grid-area: 1 / 2 / 3 / 3; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
     .safety-note { font-size: 15px; }
+    .safety-note.high { padding: 10px 12px; border-left: 6px solid var(--error); background: #fff; font-weight: 600; }
     #learnTilesView > .safety-note { padding: 14px var(--gutter); }
 
     /* Exercise */
@@ -305,6 +306,8 @@
     .settings-dialog h3 { font: 600 28px/1.05 var(--display); }
     .settings-dialog .icon-btn { margin-right: -12px; }
     .settings-note { font-size: 15px; }
+    .settings-advanced { grid-column: 1 / -1; }
+    .settings-advanced summary { padding: 12px 0; font-weight: 600; cursor: pointer; }
     .settings-feedback { min-height: 21px; font-size: 15px; font-weight: 600; }
     .settings-feedback.error { color: var(--error); }
     .settings-feedback.ok { color: var(--ok); }
@@ -435,9 +438,9 @@
             <button id="btnLearningStop" type="button" class="solid" hidden>Interrompi</button>
           </div>
           <div class="level-notes">
+            <p id="levelSafety" class="safety-note"></p>
             <p id="levelBest"></p>
             <p id="exerciseDescription"></p>
-            <p>Fermati se senti dolore.</p>
           </div>
         </div>
       </section>
@@ -476,6 +479,7 @@
         </div>
         <div class="level-notes">
           <p id="gameDescription"></p>
+          <p class="safety-note">Non forzare mai: se senti dolore o fastidio alle orecchie, fermati.</p>
         </div>
       </section>
     </main>
@@ -496,6 +500,7 @@
       <p class="settings-note">Le modifiche vengono salvate solo su questo browser/dispositivo.</p>
 
       <div id="learnSettingsFields" class="field-grid"></div>
+      <p id="learnSettingsSafety" class="safety-note"></p>
 
       <div id="learnSettingsFeedback" class="settings-feedback" aria-live="polite"></div>
 
@@ -519,6 +524,7 @@
         </label>
         <button id="btnCalibrationMeasure" type="button" class="calibration-measure">Misura (10 s)</button>
       </div>
+      <p id="calibrationSafety" class="safety-note"></p>
       <div id="calibrationFeedback" class="settings-feedback" aria-live="polite"></div>
       <div class="settings-actions">
         <button id="btnRemoveCalibration" type="button" >Usa standard</button>
@@ -548,31 +554,35 @@
       'pulses':    { target: 60, tolerance: 5, count: 12, firstInterval: 2.5, lastInterval: 1.2, timing: 0.3, release: 5 },
       'effort':    { low: 10, high: 20, tolerance: 3, count: 6, hold: 3, rest: 3, settle: 1.5, penalty: 10 },
       'blind':     { start: 20, increment: 20, maximum: 60, interval: 4, rise: 1, hold: 1.5, fall: 1, rest: 4 },
-      'mouthfill': { target: 60, tolerance: 5, duration: 60, settle: 5, grace: 0.3 },
-      'dive':      { depth: 30, speed: 1, ratio: 10, pressure: 60, timing: 0.5, release: 5 }
+      'mouthfill': { target: 60, tolerance: 5, duration: 60, settle: 5, grace: 1 },
+      'dive':      { depth: 30, speed: 0.8, firstTen: 7, ratio: null, pressure: 60, timing: 0.5, release: 5 }
     };
     const REFERENCE_COMFORT_HPA = 80;       // pressione comoda a cui corrispondono i valori sopra
-    const COMFORT_RANGE_HPA = [30, 100];    // calibrazione minima e massima accettata
-    const MAX_TARGET_HPA = 100;             // nessun obiettivo può superare questo valore
-    const SAFETY_STOP_HPA = 120;            // oltre questa pressione l'esercizio si interrompe
+    const COMFORT_RANGE_HPA = [30, 120];    // calibrazione minima e massima accettata
+    const MAX_TARGET_HPA = 120;             // nessun obiettivo può superare questo valore
+    const HIGH_PRESSURE_HPA = 100;          // oltre questo valore l'avviso di sicurezza è rafforzato
+    const SAFETY_STOP_HPA = 120;            // oltre questa pressione l'esercizio si interrompe...
+    const SAFETY_STOP_MARGIN_HPA = 20;      // ...o a questo margine sopra l'obiettivo, se è più alto
     const UNLOCK_PERCENT = 0;               // 0 = tutti i livelli aperti; 75 = serve il 75% nel precedente
     const PULSE_WEIGHTS = { accuracy: 0.4, timing: 0.3, release: 0.3 };
-    const LEAD_IN_S = 3;                    // secondi di preparazione prima dell'esercizio
+    const LEAD_IN_S = 5;                    // secondi minimi tra Inizia e l'inizio dell'esercizio
     // ───────────────────────────────────────────────────────────────────────────────
 
     const LEARN_RESULTS_STORAGE_KEY = 'manometro_learn_results_v1';
     const LEARN_CALIBRATION_STORAGE_KEY = 'manometro_learn_calibration_v1';
 
-    // kind: 'pressure' (riscalata e limitata), 'tolerance' (riscalata, min 2 hPa), 'count' (intero), 'plain'
+    // kind: 'pressure' (riscalata e limitata), 'tolerance' (riscalata, min 2 hPa), 'count' (intero), 'optional' (null = automatico), 'plain'
     const field = (key, label, kind = 'plain', min = 0.1, step = 0.1) => ({ key, label, kind, min, step });
+    // Campi mostrati nella sezione chiusa "Impostazioni avanzate"
+    const advanced = item => ({ ...item, advanced: true });
     const CURVE_FIELDS = [
       field('start', 'Primo picco (hPa)', 'pressure', 0, 1),
       field('increment', 'Incremento (hPa)', 'pressure', 0.1, 0.5),
       field('maximum', 'Picco massimo (hPa)', 'pressure', 0, 1),
       field('interval', 'Intervallo picchi (s)'),
-      field('rise', 'Salita (s)'),
-      field('hold', 'Mantenimento (s)', 'plain', 0),
-      field('fall', 'Discesa (s)')
+      advanced(field('rise', 'Salita (s)')),
+      advanced(field('hold', 'Mantenimento (s)', 'plain', 0)),
+      advanced(field('fall', 'Discesa (s)'))
     ];
 
     const LEARN_LEVELS = [
@@ -583,20 +593,21 @@
         fields: CURVE_FIELDS, check: checkCurveConfig, build: buildEqCheckRun
       },
       {
-        id: 'hold', title: 'Tenuta',
-        hint: 'Fermo dentro la fascia',
-        subtitle: 'Resta nella fascia per tre tenute sempre più lunghe, mentre la fascia si stringe.',
+        id: 'effort', title: 'Minimo sforzo',
+        hint: 'Poca pressione, senza eccessi',
+        subtitle: 'Raggiungi pressioni basse con delicatezza. Superare la fascia costa punti.',
         fields: [
-          field('target', 'Obiettivo (hPa)', 'pressure', 1, 1),
-          field('firstTolerance', 'Fascia iniziale (± hPa)', 'tolerance', 0.5, 0.5),
-          field('lastTolerance', 'Fascia finale (± hPa)', 'tolerance', 0.5, 0.5),
-          field('hold1', 'Tenuta 1 (s)', 'plain', 1, 1),
-          field('hold2', 'Tenuta 2 (s)', 'plain', 1, 1),
-          field('hold3', 'Tenuta 3 (s)', 'plain', 1, 1),
-          field('rest', 'Recupero (s)', 'plain', 1, 0.5),
-          field('settle', 'Tempo per salire (s)', 'plain', 0, 0.5)
+          field('low', 'Obiettivo minimo (hPa)', 'pressure', 1, 1),
+          field('high', 'Obiettivo massimo (hPa)', 'pressure', 1, 1),
+          advanced(field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5)),
+          field('count', 'Ripetizioni', 'count', 1, 1),
+          field('hold', 'Mantenimento (s)', 'plain', 0.5, 0.5),
+          advanced(field('rest', 'Recupero (s)', 'plain', 1, 0.5)),
+          advanced(field('settle', 'Tempo per salire (s)', 'plain', 0, 0.5)),
+          advanced(field('penalty', 'Penalità (punti per hPa)', 'plain', 0, 1))
         ],
-        build: buildHoldRun
+        check: c => c.high < c.low ? 'L’obiettivo massimo deve essere ≥ del minimo.' : '',
+        build: buildEffortRun
       },
       {
         id: 'pulses', title: 'Impulsi rapidi',
@@ -604,39 +615,38 @@
         subtitle: 'Impulsi brevi e precisi a ritmo crescente. Tra uno e l’altro rilascia del tutto.',
         fields: [
           field('target', 'Obiettivo (hPa)', 'pressure', 1, 1),
-          field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5),
+          advanced(field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5)),
           field('count', 'Numero impulsi', 'count', 2, 1),
           field('firstInterval', 'Ritmo iniziale (s)'),
           field('lastInterval', 'Ritmo finale (s)'),
-          field('timing', 'Tolleranza tempo (± s)', 'plain', 0.05, 0.05),
-          field('release', 'Rilascio sotto (hPa)', 'plain', 0.5, 0.5)
+          advanced(field('timing', 'Tolleranza tempo (± s)', 'plain', 0.05, 0.05)),
+          advanced(field('release', 'Rilascio sotto (hPa)', 'plain', 0.5, 0.5))
         ],
         check: c => c.release >= c.target ? 'Il rilascio deve essere più basso dell’obiettivo.'
           : c.timing * 2 > Math.min(c.firstInterval, c.lastInterval) ? 'La tolleranza sul tempo è troppo ampia per questo ritmo.' : '',
         build: buildPulsesRun
       },
       {
-        id: 'effort', title: 'Minimo sforzo',
-        hint: 'Poca pressione, senza eccessi',
-        subtitle: 'Raggiungi pressioni basse con delicatezza. Superare la fascia costa punti.',
+        id: 'hold', title: 'Tenuta',
+        hint: 'Fermo dentro la fascia',
+        subtitle: 'Resta nella fascia per tre tenute sempre più lunghe, mentre la fascia si stringe.',
         fields: [
-          field('low', 'Obiettivo minimo (hPa)', 'pressure', 1, 1),
-          field('high', 'Obiettivo massimo (hPa)', 'pressure', 1, 1),
-          field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5),
-          field('count', 'Ripetizioni', 'count', 1, 1),
-          field('hold', 'Mantenimento (s)', 'plain', 0.5, 0.5),
-          field('rest', 'Recupero (s)', 'plain', 1, 0.5),
-          field('settle', 'Tempo per salire (s)', 'plain', 0, 0.5),
-          field('penalty', 'Penalità (punti per hPa)', 'plain', 0, 1)
+          field('target', 'Obiettivo (hPa)', 'pressure', 1, 1),
+          advanced(field('firstTolerance', 'Fascia iniziale (± hPa)', 'tolerance', 0.5, 0.5)),
+          advanced(field('lastTolerance', 'Fascia finale (± hPa)', 'tolerance', 0.5, 0.5)),
+          field('hold1', 'Tenuta 1 (s)', 'plain', 1, 1),
+          field('hold2', 'Tenuta 2 (s)', 'plain', 1, 1),
+          field('hold3', 'Tenuta 3 (s)', 'plain', 1, 1),
+          advanced(field('rest', 'Recupero (s)', 'plain', 1, 0.5)),
+          advanced(field('settle', 'Tempo per salire (s)', 'plain', 0, 0.5))
         ],
-        check: c => c.high < c.low ? 'L’obiettivo massimo deve essere ≥ del minimo.' : '',
-        build: buildEffortRun
+        build: buildHoldRun
       },
       {
         id: 'blind', title: 'Alla cieca',
         hint: 'La stessa curva, senza vederla',
         subtitle: 'Prima segui la curva vedendo la tua pressione, poi ripetila senza vederla.',
-        fields: [...CURVE_FIELDS, field('rest', 'Pausa tra i due giri (s)', 'plain', 1, 0.5)],
+        fields: [...CURVE_FIELDS, advanced(field('rest', 'Pausa tra i due giri (s)', 'plain', 1, 0.5))],
         check: checkCurveConfig, build: buildBlindRun
       },
       {
@@ -645,10 +655,10 @@
         subtitle: 'Mantieni la carica a pressione costante. Il tempo si ferma al primo calo.',
         fields: [
           field('target', 'Obiettivo (hPa)', 'pressure', 1, 1),
-          field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5),
+          advanced(field('tolerance', 'Tolleranza (± hPa)', 'tolerance', 0.5, 0.5)),
           field('duration', 'Durata (s)', 'plain', 5, 5),
-          field('settle', 'Tempo per salire (s)', 'plain', 1, 0.5),
-          field('grace', 'Calo tollerato (s)', 'plain', 0, 0.1)
+          advanced(field('settle', 'Tempo per salire (s)', 'plain', 1, 0.5)),
+          advanced(field('grace', 'Calo tollerato (s)', 'plain', 0, 0.1))
         ],
         build: buildMouthfillRun
       },
@@ -659,12 +669,13 @@
         fields: [
           field('depth', 'Profondità (m)', 'plain', 2, 1),
           field('speed', 'Velocità (m/s)', 'plain', 0.2, 0.1),
-          field('ratio', 'Compensa ogni +% pressione', 'plain', 3, 1),
+          field('firstTen', 'Compensazioni nei primi 10 m', 'count', 1, 1),
+          advanced(field('ratio', 'Pressione in più a ogni compensazione (%)', 'optional', 3, 0.1)),
           field('pressure', 'Pressione minima (hPa)', 'pressure', 1, 1),
-          field('timing', 'Tolleranza tempo (± s)', 'plain', 0.05, 0.05),
-          field('release', 'Rilascio sotto (hPa)', 'plain', 0.5, 0.5)
+          advanced(field('timing', 'Tolleranza tempo (± s)', 'plain', 0.05, 0.05)),
+          advanced(field('release', 'Rilascio sotto (hPa)', 'plain', 0.5, 0.5))
         ],
-        check: checkDiveConfig, build: buildDiveRun
+        migrate: migrateDiveSettings, sync: syncDiveInputs, check: checkDiveConfig, build: buildDiveRun
       }
     ].map((level, index) => ({ ...level, number: index + 1 }));
 
@@ -683,7 +694,7 @@
     const GAME_PIPE_WIDTH = 48;
     const GAME_PIPE_MARGIN = 26;
     const GAME_FISH_RADIUS = 18;
-    const GAME_INTRO_DURATION = 3;
+    const GAME_INTRO_DURATION = 5; // secondi tra Gioca e il via
 
     const TABS = [
       { id: 'pressure', button: document.getElementById('tabBtnPressure'), panel: document.getElementById('panelPressure') },
@@ -1128,9 +1139,27 @@
       return config;
     }
 
+    function highestTarget(level, config) {
+      return Math.max(0, ...level.fields.filter(item => item.kind === 'pressure').map(item => config[item.key]).filter(Number.isFinite));
+    }
+
+    function safetyStopFor(level, config) {
+      return Math.max(SAFETY_STOP_HPA, highestTarget(level, config) + SAFETY_STOP_MARGIN_HPA);
+    }
+
+    function showSafetyNote(id, pressure) {
+      const high = pressure > HIGH_PRESSURE_HPA;
+      const note = document.getElementById(id);
+      note.classList.toggle('high', high);
+      note.textContent = high
+        ? `Attenzione: oltre ${HIGH_PRESSURE_HPA} hPa una compensazione forzata può danneggiare l’orecchio. Fermati subito se senti dolore, vertigini o fischi.`
+        : 'Non forzare mai: se senti dolore o fastidio alle orecchie, fermati.';
+    }
+
     function validateLevelConfig(level, config) {
       for (const { key, label, kind, min } of level.fields) {
         const value = config[key];
+        if (kind === 'optional' && value === null) continue;
         if (!Number.isFinite(value)) return `${label}: inserisci un numero valido.`;
         if (value < min) return `${label}: il minimo è ${min}.`;
         if (kind === 'count' && (!Number.isInteger(value) || value > 100)) return `${label}: usa un numero intero fino a 100.`;
@@ -1145,8 +1174,9 @@
 
     function getLevelConfig(level) {
       const factory = factoryConfig(level);
-      const saved = readStoredObject(LEARN_SETTINGS_STORAGE_KEY)[level.id];
-      if (!saved || typeof saved !== 'object') return factory;
+      const stored = readStoredObject(LEARN_SETTINGS_STORAGE_KEY)[level.id];
+      if (!stored || typeof stored !== 'object') return factory;
+      const saved = level.migrate ? level.migrate(stored) : stored;
       const config = {};
       for (const { key } of level.fields) config[key] = saved[key] ?? factory[key];
       return validateLevelConfig(level, config) ? factory : config;
@@ -1203,12 +1233,13 @@
       }
       const comfort = getComfortPressure();
       document.getElementById('calibrationLabel').textContent = comfort
-        ? `Pressione comoda: ${comfort} hPa` : 'Obiettivi standard, non calibrati';
+        ? `Esercizi adattati alla tua pressione (${comfort}\u00a0hPa)` : 'Adatta gli esercizi alla tua pressione';
     }
 
     function updateLevelBestLine() {
       const level = getActiveLevel();
       if (!level) return;
+      showSafetyNote('levelSafety', highestTarget(level, getLevelConfig(level)));
       const best = getLevelBest(level);
       document.getElementById('levelBest').textContent = best
         ? `Record con queste impostazioni: ${best.short}`
@@ -1250,7 +1281,14 @@
     function renderSettingsFields(level, config) {
       const container = document.getElementById('learnSettingsFields');
       container.innerHTML = '';
-      for (const { key, label, min, step } of level.fields) {
+      const advancedSection = document.createElement('details');
+      advancedSection.className = 'settings-advanced';
+      const summary = document.createElement('summary');
+      summary.textContent = 'Impostazioni avanzate';
+      const advancedGrid = document.createElement('div');
+      advancedGrid.className = 'field-grid';
+      advancedSection.append(summary, advancedGrid);
+      for (const { key, label, min, step, advanced: isAdvanced } of level.fields) {
         const wrapper = document.createElement('label');
         wrapper.textContent = label;
         const input = document.createElement('input');
@@ -1259,21 +1297,33 @@
         input.min = min;
         input.step = step;
         input.dataset.key = key;
-        input.value = String(config[key]);
+        input.value = config[key] ?? '';
+        input.addEventListener('change', () => level.sync && level.sync(key, true));
         input.addEventListener('input', () => {
-          const error = validateLevelConfig(level, readSettingsDraft(level));
+          if (level.sync) level.sync(key);
+          const draft = readSettingsDraft(level);
+          const error = validateLevelConfig(level, draft);
           setSettingsFeedback(error, error ? 'error' : '');
+          showSafetyNote('learnSettingsSafety', highestTarget(level, draft));
         });
         wrapper.appendChild(input);
-        container.appendChild(wrapper);
+        (isAdvanced ? advancedGrid : container).appendChild(wrapper);
       }
+      if (advancedGrid.children.length) container.appendChild(advancedSection);
+      if (level.sync) level.sync(config.ratio === null ? 'firstTen' : 'ratio');
+      showSafetyNote('learnSettingsSafety', highestTarget(level, config));
+    }
+
+    function settingsInput(key) {
+      return document.querySelector(`#learnSettingsFields [data-key="${key}"]`);
     }
 
     function readSettingsDraft(level) {
       const config = {};
-      for (const { key } of level.fields) {
-        const raw = document.querySelector(`#learnSettingsFields [data-key="${key}"]`).value;
-        config[key] = raw.trim() === '' ? NaN : Number(raw);
+      for (const { key, kind } of level.fields) {
+        const { value, dataset } = settingsInput(key);
+        if (kind === 'optional' && (dataset.auto || value.trim() === '')) config[key] = null;
+        else config[key] = value.trim() === '' ? NaN : Number(value);
       }
       return config;
     }
@@ -1306,6 +1356,8 @@
       const error = validateLevelConfig(level, config);
       if (error) {
         setSettingsFeedback(error, 'error');
+        const advancedSection = document.querySelector('#learnSettingsFields details');
+        if (advancedSection) advancedSection.open = true; // the value to fix may be in there
         return;
       }
       const all = readStoredObject(LEARN_SETTINGS_STORAGE_KEY);
@@ -1331,6 +1383,7 @@
     // ── Calibration dialog ──
     const calibrationModal = document.getElementById('calibrationModal');
     const calibrationInput = document.getElementById('calibrationInput');
+    const btnRemoveCalibration = document.getElementById('btnRemoveCalibration');
     const btnCalibrationMeasure = document.getElementById('btnCalibrationMeasure');
     const CALIBRATION_SECONDS = 10;
     let calibrationSamples = null;
@@ -1342,8 +1395,14 @@
       el.className = 'settings-feedback' + (kind ? ` ${kind}` : '');
     }
 
+    function updateCalibrationSafety() {
+      showSafetyNote('calibrationSafety', Number(calibrationInput.value));
+    }
+
     function openCalibration() {
-      calibrationInput.value = getComfortPressure() ?? '';
+      btnRemoveCalibration.textContent = `Usa standard (${REFERENCE_COMFORT_HPA}\u00a0hPa)`;
+      calibrationInput.value = getComfortPressure() ?? REFERENCE_COMFORT_HPA;
+      updateCalibrationSafety();
       setCalibrationFeedback('');
       calibrationModal.hidden = false;
       btnCalibrationMeasure.focus();
@@ -1386,6 +1445,7 @@
         const [low, high] = COMFORT_RANGE_HPA;
         const clamped = Math.round(Math.max(low, Math.min(high, comfort)));
         calibrationInput.value = clamped;
+        updateCalibrationSafety();
         setCalibrationFeedback(clamped === Math.round(comfort)
           ? `Misurati ${clamped} hPa. Premi Salva per usarli.`
           : `Misurati ${Math.round(comfort)} hPa: uso ${clamped}, il limite consentito.`, 'ok');
@@ -1421,9 +1481,10 @@
 
     function removeCalibration() {
       writeStoredObject(LEARN_CALIBRATION_STORAGE_KEY, {});
-      calibrationInput.value = '';
+      calibrationInput.value = REFERENCE_COMFORT_HPA;
+      updateCalibrationSafety();
       renderLearnTiles();
-      setCalibrationFeedback('Calibrazione rimossa: obiettivi standard.', 'ok');
+      setCalibrationFeedback(`Calibrazione rimossa: ora vale lo standard, ${REFERENCE_COMFORT_HPA}\u00a0hPa.`, 'ok');
     }
 
     function setTab(tabId, { focusButton = false } = {}) {
@@ -1734,8 +1795,9 @@
         const sampleTime = (now - activeLearningRun.startedAt) / 1000;
         activeLearningRun.samples.push({ time: sampleTime, value: hPa });
         activeLearningRun.receivedLiveSample = true;
-        if (hPa >= SAFETY_STOP_HPA) {
-          stopLearning(`Interrotto: hai superato ${SAFETY_STOP_HPA} hPa. Riparti con meno forza e fermati se senti dolore.`);
+        const safetyStop = safetyStopFor(activeLearningRun.level, activeLearningRun.config);
+        if (hPa >= safetyStop) {
+          stopLearning(`Interrotto: hai superato ${safetyStop} hPa. Riparti con meno forza e fermati se senti dolore.`);
         }
       }
       if (calibrationSamples) calibrationSamples.push(hPa);
@@ -1795,7 +1857,13 @@
     // ── Level runs ──
     // Each build* returns: duration, maxTarget, phase(t), score(samples) and, optionally,
     // target(t) (curve), zones (bands/cues), hiddenFrom (blind part), isOver(samples, t),
+    // leadIn (quiet seconds before the first effort; leadInStart tops them up to LEAD_IN_S)
     // and for the dive depthAt(t), timeAt(depth), maxDepth and bottomTime.
+    // Time the cursor starts from: negative when the model has less than LEAD_IN_S of its own
+    function leadInStart(model) {
+      return Math.min(0, (model.leadIn || 0) - LEAD_IN_S);
+    }
+
     function checkCurveConfig(config) {
       if (config.maximum < config.start) return 'Il picco massimo deve essere ≥ del primo picco.';
       if (config.rise + config.hold + config.fall > config.interval + EPS) {
@@ -1876,11 +1944,11 @@
       };
       return {
         duration: second + lap,
+        leadIn: first,
         maxTarget: config.maximum,
         hiddenFrom: first + lap,
         target,
         phase: time => {
-          if (time < first) return `Preparati · ${secondsLeft(first, time)}`;
           if (time < first + lap) return `Giro 1, guarda la linea · ${learningPhaseAt(time - first, config, peaks)}`;
           if (time < second) return `Ora alla cieca · si parte tra ${secondsLeft(second, time)}`;
           return `Alla cieca · ${learningPhaseAt(time - second, config, peaks)}`;
@@ -1924,6 +1992,7 @@
       const scored = zones.filter(zone => !zone.settle);
       return {
         duration: zones[zones.length - 1].to,
+        leadIn: config.rest,
         maxTarget: Math.max(...zones.map(zone => zone.high)),
         zones,
         phase: time => steadyPhase(zones, time),
@@ -1945,6 +2014,7 @@
       const scored = zones.filter(zone => !zone.settle);
       return {
         duration: zones[zones.length - 1].to,
+        leadIn: config.rest,
         maxTarget: config.high + config.tolerance,
         zones,
         phase: time => steadyPhase(zones, time),
@@ -1964,7 +2034,7 @@
     }
 
     function buildPulsesRun(config) {
-      const beats = [LEAD_IN_S];
+      const beats = [LEAD_IN_S + config.timing]; // the first window opens after the lead-in
       for (let i = 0; i < config.count - 1; i++) {
         const progress = config.count > 2 ? i / (config.count - 2) : 0;
         beats.push(beats[i] + config.firstInterval + (config.lastInterval - config.firstInterval) * progress);
@@ -1974,6 +2044,7 @@
       const closeness = (error, tolerance) => Math.max(0, Math.min(1, (3 * tolerance - Math.abs(error)) / (2 * tolerance)));
       return {
         duration,
+        leadIn: LEAD_IN_S,
         maxTarget: config.target + config.tolerance,
         zones: beats.map(beat => ({
           from: beat - config.timing, to: beat + config.timing,
@@ -2045,33 +2116,70 @@
       };
     }
 
-    // A fixed relative rise in ambient pressure needs more depth the deeper you are
+    // Each equalization follows the same relative rise in ambient pressure. The first 10 m
+    // double it (1 to 2 bar), so N equalizations there mean a rise of 2^(1/N) each.
+    // An explicit percentage (ratio) wins over N.
     function diveCues(config) {
       const cues = [];
-      let depth = 0;
-      while (cues.length < 200) {
-        depth = (10 + depth) * (1 + config.ratio / 100) - 10;
+      const perTen = config.ratio === null ? config.firstTen : equalizationsPerDoubling(config.ratio);
+      while (cues.length < 1000) {
+        const depth = 10 * (2 ** ((cues.length + 1) / perTen) - 1);
         if (depth > config.depth) break;
         cues.push({ depth, time: LEAD_IN_S + depth / config.speed });
       }
       return cues;
     }
 
+    function equalizationsPerDoubling(ratio) {
+      return Math.LN2 / Math.log(1 + ratio / 100);
+    }
+
+    function wholeEqualizations(ratio) {
+      return Math.max(1, Math.floor(equalizationsPerDoubling(ratio) + EPS));
+    }
+
+    // Settings saved before 'firstTen' only had the percentage: it stays in charge
+    function migrateDiveSettings(saved) {
+      return saved.firstTen !== undefined || !(saved.ratio > 0) ? saved
+        : { ...saved, firstTen: wholeEqualizations(saved.ratio) };
+    }
+
+    // The two inputs describe the same thing: the one edited last drives the other
+    function syncDiveInputs(edited, committed = false) {
+      const count = settingsInput('firstTen');
+      const ratio = settingsInput('ratio');
+      if (edited === 'ratio' && ratio.value.trim() !== '') {
+        if (committed) return;
+        delete ratio.dataset.auto;
+        if (Number(ratio.value) >= 3 && Number(ratio.value) <= 100) count.value = wholeEqualizations(Number(ratio.value));
+      } else if (edited === 'firstTen' ? !committed : edited === 'ratio' && committed) {
+        // An emptied percentage goes back to the automatic value once the user leaves the field
+        ratio.dataset.auto = 'true';
+        const value = Number(count.value);
+        ratio.value = value >= 1 ? roundFloat(Math.round((2 ** (1 / value) - 1) * 1000) / 10) : '';
+      }
+    }
+
     function checkDiveConfig(config) {
       if (config.release >= config.pressure) return 'Il rilascio deve essere più basso della pressione minima.';
+      if (config.ratio > 100) return 'Pressione in più a ogni compensazione (%): il massimo è 100.';
       const cues = diveCues(config);
       if (!cues.length) return 'Profondità troppo bassa: nessuna compensazione da fare.';
-      return cues.length > 1 && cues[1].time - cues[0].time < 2 * config.timing
-        ? 'La tolleranza sul tempo è troppo ampia per segnali così ravvicinati.' : '';
+      if (cues.length < 2 || cues[1].time - cues[0].time >= 2 * config.timing) return '';
+      const maxTiming = Math.floor((cues[1].time - cues[0].time) / 2 * 20) / 20;
+      return maxTiming >= 0.05
+        ? `Segnali molto ravvicinati: in Impostazioni avanzate porta la tolleranza tempo a ${String(maxTiming).replace('.', ',')} s o meno.`
+        : 'Segnali troppo ravvicinati: riduci le compensazioni o la velocità.';
     }
 
     function buildDiveRun(config) {
       const cues = diveCues(config);
       const bottom = LEAD_IN_S + config.depth / config.speed;
-      const duration = bottom + 1.5;
+      const duration = bottom + Math.max(1.5, config.timing);
       const depthAt = time => Math.max(0, Math.min(config.depth, (time - LEAD_IN_S) * config.speed));
       return {
         duration,
+        leadIn: LEAD_IN_S,
         maxTarget: config.pressure * 1.4,
         maxDepth: config.depth,
         bottomTime: bottom,
@@ -2079,7 +2187,6 @@
         depthAt,
         zones: cues.map(cue => ({ from: cue.time - config.timing, to: cue.time + config.timing, low: config.pressure, high: Infinity, cue: true })),
         phase: time => {
-          if (time < LEAD_IN_S - config.timing) return `Preparati · ${secondsLeft(LEAD_IN_S, time)}`;
           const now = cues.some(cue => Math.abs(time - cue.time) <= config.timing);
           const next = Math.min(cues.length, cues.filter(cue => cue.time + config.timing < time).length + 1);
           return `${now ? 'Compensa ora' : 'Rilascia'} · ${depthAt(time).toFixed(0)} m, segnale ${next} di ${cues.length}`;
@@ -2143,12 +2250,14 @@
       }
       if (learningFrameRequest) cancelAnimationFrame(learningFrameRequest);
       const config = getLevelConfig(level);
+      const model = level.build(config);
+      const start = leadInStart(model);
       activeLearningRun = {
         level,
         config,
-        model: level.build(config),
-        startedAt: performance.now(),
-        samples: hasPressureReading ? [{ time: 0, value: currentPressure }] : [],
+        model,
+        startedAt: performance.now() - start * 1000, // time 0 of the exercise
+        samples: hasPressureReading ? [{ time: start, value: currentPressure }] : [],
         receivedLiveSample: false
       };
       lastCompletedSamples = [];
@@ -2201,7 +2310,7 @@
         return;
       }
       updateLivePressureBadges();
-      setLearningStatus(model.phase(elapsed));
+      setLearningStatus(elapsed < (model.leadIn || 0) ? 'Preparati · Segui il cursore che scende.' : model.phase(elapsed));
       drawLearning();
       learningFrameRequest = requestAnimationFrame(updateLearning);
     }
@@ -2273,8 +2382,9 @@
       const run = activeLearningRun;
       const model = run ? run.model : level.build(getLevelConfig(level));
       const { duration } = model;
-      const elapsed = run ? Math.min((performance.now() - run.startedAt) / 1000, duration)
-        : lastCompletedSamples.length ? lastCompletedSamples[lastCompletedSamples.length - 1].time : 0;
+      const start = leadInStart(model);
+      const elapsed = run ? Math.max(start, Math.min((performance.now() - run.startedAt) / 1000, duration))
+        : lastCompletedSamples.length ? lastCompletedSamples[lastCompletedSamples.length - 1].time : start;
       const hidden = isPressureHidden();
       // In the blind part neither the line nor the scale may give the pressure away
       const samples = !run ? lastCompletedSamples
@@ -2292,7 +2402,7 @@
       const plotHeight = height - top - 30;
       if (plotWidth <= 0 || plotHeight <= 0) return;
       const x = pressure => left + Math.max(0, pressure) / max * plotWidth;
-      const y = time => top + Math.max(0, Math.min(time, duration)) / duration * plotHeight;
+      const y = time => top + (Math.max(start, Math.min(time, duration)) - start) / (duration - start) * plotHeight;
 
       drawSea(ctx, width, height);
       ctx.font = CANVAS_FONT;
@@ -2323,7 +2433,7 @@
       // Target curve
       if (model.target) {
         ctx.beginPath();
-        ctx.moveTo(x(0), y(0));
+        ctx.moveTo(x(0), y(start));
         const steps = Math.max(200, Math.ceil(plotHeight * 2));
         for (let i = 0; i <= steps; i++) {
           const time = duration * i / steps;
@@ -2342,8 +2452,8 @@
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
-      const total = model.depthAt ? model.maxDepth : duration;
-      const labelY = value => y(model.depthAt ? model.timeAt(value) : value);
+      const total = model.depthAt ? model.maxDepth : duration - start;
+      const labelY = value => y(model.depthAt ? model.timeAt(value) : value + start);
       const step = Math.max(1, niceStep(total / Math.max(2, plotHeight / 60)));
       for (let value = step; value <= total + EPS; value += step) {
         if (model.depthAt && plotHeight - labelY(value) + top < 30) continue; // the bottom has its own label
@@ -2500,7 +2610,7 @@
       gameLastFrame = 0;
       gameIntroRemaining = GAME_INTRO_DURATION;
       gameIntroDisplay = null;
-      document.getElementById('gameStatus').textContent = 'Preparati: il gioco parte tra 3 secondi.';
+      document.getElementById('gameStatus').textContent = `Preparati: il gioco parte tra ${GAME_INTRO_DURATION} secondi.`;
       btnGame.textContent = 'Ricomincia';
       gameFrameRequest = requestAnimationFrame(updateGame);
     }
@@ -2556,7 +2666,7 @@
         if (countdown !== gameIntroDisplay) {
           gameIntroDisplay = countdown;
           document.getElementById('gameStatus').textContent = countdown
-            ? `Preparati: il gioco parte tra ${countdown} secondi.`
+            ? `Preparati: il gioco parte tra ${countdown} second${countdown === 1 ? 'o' : 'i'}.`
             : gameDifficultyName === 'mouthfill'
               ? 'Via! Regola l’altezza mantenendo la pressione desiderata.'
               : `Via! Impulso da ${gameDifficulty.impulseThreshold} hPa per salire.`;
@@ -2883,8 +2993,9 @@
     document.getElementById('btnCalibrate').addEventListener('click', openCalibration);
     document.getElementById('btnCloseCalibration').addEventListener('click', closeCalibration);
     document.getElementById('btnSaveCalibration').addEventListener('click', saveCalibration);
-    document.getElementById('btnRemoveCalibration').addEventListener('click', removeCalibration);
+    btnRemoveCalibration.addEventListener('click', removeCalibration);
     btnCalibrationMeasure.addEventListener('click', startCalibrationMeasure);
+    calibrationInput.addEventListener('input', updateCalibrationSafety);
     calibrationModal.addEventListener('click', event => {
       if (event.target === calibrationModal) closeCalibration();
     });

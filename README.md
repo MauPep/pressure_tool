@@ -7,7 +7,7 @@ Progressive Web App (PWA) single-file per leggere, visualizzare e usare per il t
 L'app è organizzata in tre schede separate:
 
 1. **Plot**: lettura live in `hPa` e `atm` (pressione relativa), massimo e media sulla finestra selezionata (`10s`, `30s`, `1m`, `5m`), ispezione punto per punto (mouse o dito), zoom (rotella/pinch) e spostamento, pausa/ripresa, azzeramento (tara) ed esportazione screenshot PNG.
-2. **Learn**: sette livelli lungo il cavo di discesa, con il record personale: `Eq check`, `Tenuta`, `Impulsi rapidi`, `Minimo sforzo`, `Alla cieca`, `Mouthfill`, `Simulazione tuffo`. Ogni livello ha il grafico in alto, con il tempo che scende lungo il cavo, e un ingranaggio per le impostazioni, salvate per browser/dispositivo e ripristinabili. La calibrazione adatta gli obiettivi alla pressione comoda di chi usa l'app.
+2. **Learn**: sette livelli lungo il cavo di discesa, con il record personale: `Eq check`, `Minimo sforzo`, `Impulsi rapidi`, `Tenuta`, `Alla cieca`, `Mouthfill`, `Simulazione tuffo`. Ogni livello ha il grafico in alto, con il tempo che scende lungo il cavo, e un ingranaggio per le impostazioni, salvate per browser/dispositivo e ripristinabili. La calibrazione adatta gli obiettivi alla pressione comoda di chi usa l'app.
 3. **Play**: *Avventura subacquea* con modalità ad impulso (`Facile`, `Intermedio`, `Difficile`) e controllo continuo `Mouthfill` (`0–50 hPa`).
 
 Senza manometro connesso restano visibili l'elenco dei livelli, le descrizioni e la presentazione del gioco; grafico guida, impostazioni e avvio di esercizi e gioco si sbloccano con la connessione. È un deterrente, non una protezione: il codice arriva comunque al browser.
@@ -35,9 +35,13 @@ La ricerca BLE filtra i dispositivi che espongono `SERVICE_UUID` oppure hanno pr
 
 ## Modificare i numeri dei livelli
 
-Tutti i valori di fabbrica sono in `LEVEL_NUMBERS`, all'inizio dello script in `index.html`. Subito sotto ci sono i limiti di sicurezza (`MAX_TARGET_HPA`, `SAFETY_STOP_HPA`) e lo sblocco progressivo (`UNLOCK_PERCENT`: `0` = tutto aperto, `75` = serve il 75% nel livello precedente).
+Tutti i valori di fabbrica sono in `LEVEL_NUMBERS`, all'inizio dello script in `index.html`. Subito sotto ci sono i limiti di sicurezza (`MAX_TARGET_HPA`, `HIGH_PRESSURE_HPA` per l'avviso rafforzato, `SAFETY_STOP_HPA` e il suo margine) e lo sblocco progressivo (`UNLOCK_PERCENT`: `0` = tutto aperto, `75` = serve il 75% nel livello precedente).
 
 Le pressioni sono riferite a una pressione comoda di `REFERENCE_COMFORT_HPA`. Chi ha salvato impostazioni proprie continua a usare quelle finché non ripristina i valori di fabbrica. Il record vale solo per le impostazioni con cui è stato ottenuto.
+
+Nella `Simulazione tuffo`, `firstTen` è il numero di compensazioni nei primi 10 metri. Lì la pressione ambiente raddoppia (da 1 a 2 bar), quindi ogni compensazione corrisponde a un aumento di `2^(1/firstTen) − 1`: con 7 circa il 10,4%. Lo stesso aumento vale fino al fondo. Se `ratio` contiene una percentuale, vale quella al posto di `firstTen`; `null` la calcola in automatico.
+
+I campi racchiusi in `advanced(...)` compaiono sotto *Impostazioni avanzate*. L'ordine dei campi fa parte della chiave dei record: cambiarlo nasconde quelli già ottenuti.
 
 ## Stile grafico
 
